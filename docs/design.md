@@ -137,7 +137,7 @@ An error is `{ "error": "<sentence>" }` with a fitting status: 400, 403, 404, 40
 
 ## The page
 
-Plain HTML, CSS and JavaScript modules in `web/`, with fonts in the repo, so it works offline. The files are `index.html`, `style.css`, `app.js`, `answers.js`, `client.js`, `dom.js`, `i18n.js`, `paper.js`, `shots.js`, `favicon.svg` and `fonts/*.woff2`; the server serves the fonts folder by listing it at start.
+Plain HTML, CSS and JavaScript modules in `web/`, with fonts in the repo, so it works offline. The files are `index.html`, `style.css`, `app.js`, `answers.js`, `client.js`, `dom.js`, `i18n.js`, `paper.js`, `shots.js`, `ticket.js`, `favicon.svg` and `fonts/*.woff2`; the server serves the fonts folder by listing it at start.
 
 **The idea is a paper ticket and a hand punch.** Each step is a stub on a perforated ticket. A verdict punches a hole through it, and you see the desk underneath. The three verdicts have three hole shapes, the way conductors each had their own punch, so colour is never the only difference: a circle for OK, a cross for Broken, a slot for Skipped. The ticket is the one bold thing; everything around it is quiet.
 
