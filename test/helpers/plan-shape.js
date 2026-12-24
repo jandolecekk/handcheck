@@ -23,13 +23,13 @@ export function assertPlan(plan) {
   for (const [i, step] of plan.steps.entries()) {
     const path = `steps[${i}]`;
     for (const key of Object.keys(step)) assert.ok(STEP_FIELDS.includes(key), `${path}.${key}: unknown field`);
-    assert.match(step.id, /^[a-z0-9-]{1,64}$/, `${path}.id`);
+    assert.match(step.id, /^(?!-)[a-z0-9-]{1,64}(?<!-)$/, `${path}.id`);
     assert.ok(!ids.has(step.id), `${path}.id: used twice`);
     ids.add(step.id);
     for (const key of ["title", "expect"]) assertText(step[key], `${path}.${key}`);
     for (const key of ["where", "before", "cleanup", "fix"]) if (key in step) assertText(step[key], `${path}.${key}`);
     const actions = [step.do].flat();
-    assert.ok(actions.length > 0, `${path}.do: missing`);
+    assert.ok(actions.length >= 1 && actions.length <= 50, `${path}.do: 1 to 50 actions`);
     for (const action of actions) assertText(action, `${path}.do`);
     for (const key of ["url", "beforeUrl"]) {
       if (key in step) assert.match(new URL(step[key]).protocol, /^https?:$/, `${path}.${key}`);
