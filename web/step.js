@@ -1,5 +1,5 @@
 // One step on the sheet: where to go, what to do, what to compare, and the answer to it.
-import { button, h, mark, set } from "./dom.js";
+import { button, folded, h, mark, set } from "./dom.js";
 import { refusal, SHOT_LIMIT, SHOT_TYPES } from "./shots.js";
 
 /** @typedef {import("./answers.js").Verdict} Verdict */
@@ -92,9 +92,8 @@ export class StepView {
 
     this.element = h("article", { class: "sheet" },
       h("div", { class: "task" },
-        h("p", { class: "count" }, t.stepOf(index + 1, all)),
+        h("p", { class: "count" }, h("span", {}, t.stepOf(index + 1, all)), step.where && h("span", { class: "where" }, step.where)),
         this.heading,
-        step.where && h("p", { class: "where" }, step.where),
         (step.url || step.beforeUrl) && h("p", { class: "visits" },
           visit(step.url, t.openNew, "new", t), visit(step.beforeUrl, t.openOld, "old", t)),
         this.#history(step, previous),
@@ -141,8 +140,8 @@ export class StepView {
     return h("div", { class: "history" },
       mine && h("section", {}, h("h3", {}, t.fromYou(mine.round)),
         // An unchecked step can come back with only a note or a picture; then no verdict is claimed.
-        (mine.note || mine.verdict === "broken") && h("p", {}, mine.note || t.brokenNoNote), mine.shots.length > 0 && pictures),
-      step.fix && h("section", {}, h("h3", {}, t.fixed), h("p", {}, step.fix)));
+        ...(mine.note || mine.verdict === "broken" ? folded(mine.note || t.brokenNoNote, 160, t) : []), mine.shots.length > 0 && pictures),
+      step.fix && h("section", {}, h("h3", {}, t.fixed), ...folded(step.fix, 160, t)));
   }
 
   /** The field is as tall as its text, up to a limit in the style sheet. */
