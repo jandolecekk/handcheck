@@ -1,0 +1,30 @@
+/* The old version is plain on purpose: a table somebody made in an afternoon. */
+body {
+  margin: 2rem;
+  font: 1rem/1.4 Arial, Helvetica, sans-serif;
+  color: #222;
+  background: #fff;
+}
+
+h1 {
+  font-size: 1.5rem;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.5rem 1rem;
+  border: 1px solid #bbb;
+  text-align: left;
+}
+
+th {
+  background: #eee;
+}
+
+button {
+  font: inherit;
+}
