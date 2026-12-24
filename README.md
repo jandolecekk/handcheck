@@ -15,7 +15,8 @@ handcheck turns that into a page. You see one step at a time: where to go, what 
 ## Try it
 
 ```
-npx github:jandolecekk/handcheck demo
+git clone https://github.com/jandolecekk/handcheck.git
+node handcheck/bin/handcheck.js demo
 ```
 
 This opens a check of Droop, a small made-up app about thirsty plants. Add `--lang cs` for Czech. One of its steps is really broken. See if you can find it.
@@ -29,14 +30,16 @@ The step "Look a week ahead". The cactus needs water every 30 days, so it should
 
 ## Install
 
-You need Node 22 or newer. handcheck is not on npm, so it installs from GitHub:
+You need Node 22 or newer. handcheck is not on npm, so it installs from the folder you cloned:
 
 ```
-npm install -g github:jandolecekk/handcheck
+npm install -g ./handcheck
 handcheck install-skill
 ```
 
-The second command copies a skill for [Claude Code](https://claude.com/claude-code) to `~/.claude/skills/handcheck`. It teaches the agent when to offer a check and how to write a good one. Then ask for it in your own words: "let me click through it".
+The command runs from that folder, so keep it. To update, run `git pull` there and `handcheck install-skill` again.
+
+`install-skill` copies a skill for [Claude Code](https://claude.com/claude-code) to `~/.claude/skills/handcheck`. It teaches the agent when to offer a check and how to write a good one. Then ask for it in your own words: "let me click through it".
 
 Other agents have no ready-made skill. Any agent that can write a file, run a command and read its output can use handcheck, and [the skill](skills/handcheck/SKILL.md) is a good text to start from.
 
