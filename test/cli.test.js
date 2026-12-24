@@ -90,6 +90,12 @@ test("a plan that cannot be used ends with 2 and lists the problems", async () =
   assert.match(wrong.stderr, /steps\[0\]\.do: missing\n {2}steps\[0\]\.expect: missing/);
 });
 
+test("a plan cannot send commands to the terminal", async () => {
+  const { stderr } = await run(project({ title: "T", steps: [], "\u001b]0;Hi\u0007\u001b[2J": 1 }), "record", "tea.json");
+  assert.match(stderr, /\]0;Hi\[2J: unknown field/);
+  assert.doesNotMatch(stderr.replaceAll("\n", ""), /\p{Cc}/u);
+});
+
 test("prints the record", async (t) => {
   const dir = project();
   const none = await run(dir, "record", "tea.json");
@@ -202,9 +208,10 @@ test("stdout stays clean and the key stays out of the record and the state", asy
   const dir = project();
   const page = await open(t, dir);
   assert.equal(page.output.stdout, "");
-  await page.mark("a", "ok");
+  await page.mark("a", "ok", "red \u001b[31m");
   await page.api("POST", "/send");
   const { stdout } = await page.ended;
+  assert.match(stdout, /"red \\u001b\[31m"/);
   const store = new Store(dir, "tea");
   const key = new URL(page.url).hash.slice(1);
   for (const text of [stdout, readFileSync(store.statePath, "utf8"), readFileSync(store.recordPath, "utf8")]) {

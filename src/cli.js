@@ -8,6 +8,7 @@ import { PlanError, planName, readPlan } from "./plan.js";
 import { buildRecord } from "./record.js";
 import { sentRounds } from "./rounds.js";
 import { Store } from "./store.js";
+import { safeJson, say } from "./terminal.js";
 
 /** @import { Language } from "./types.js" */
 
@@ -68,8 +69,6 @@ const COMMANDS = new Map([
 class UsageError extends Error {}
 
 const STOPPED = 130;
-
-const say = (/** @type {string} */ text) => void process.stderr.write(`${text}\n`);
 
 /**
  * @param {string[]} argv
@@ -144,9 +143,8 @@ async function open(planPath, root, values, webDir) {
     all: values.all ?? false,
     port,
     browser: !values["no-browser"],
-    say,
   });
-  return outcome ? print(`${JSON.stringify(outcome, null, 2)}\n`) : STOPPED;
+  return outcome ? print(`${safeJson(outcome)}\n`) : STOPPED;
 }
 
 /** @param {Values} values @param {string} webDir @param {Load} load */

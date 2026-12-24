@@ -9,6 +9,7 @@ import { buildResults } from "./results.js";
 import { openRound } from "./rounds.js";
 import { startServer } from "./server.js";
 import { DamagedStateError, Store } from "./store.js";
+import { say } from "./terminal.js";
 
 /** @import { Language, Plan, Results, Round } from "./types.js" */
 
@@ -28,16 +29,15 @@ const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
  * @param {boolean} options.all
  * @param {number} [options.port]
  * @param {boolean} options.browser
- * @param {(text: string) => void} options.say
  * @returns {Promise<Outcome | null>}  null when the person stopped it
  */
-export async function openCheck({ plan, planPath, root, webDir, language, also, all, port, browser, say }) {
+export async function openCheck({ plan, planPath, root, webDir, language, also, all, port, browser }) {
   const store = new Store(root, planName(planPath));
   store.prepare();
   const lock = await acquireLock(store.lockPath);
   const stop = listenForStop();
   try {
-    const opened = openRound(plan, loadState(store, say).rounds, { ...gitState(root, planPath), now: new Date(), also, all });
+    const opened = openRound(plan, loadState(store).rounds, { ...gitState(root, planPath), now: new Date(), also, all });
     const { rounds, round, dropped } = opened;
     /** @type {import("./types.js").State} */
     const state = { version: 1, rounds };
@@ -47,7 +47,7 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
     if (!round) {
       const results = buildResults(plan, rounds);
       say(nothingLeft(results));
-      return finish(store, plan, rounds, results, say);
+      return finish(store, plan, rounds, results);
     }
 
     const server = await startOn(port, { check: new Check({ plan, state, store, language }), webDir });
@@ -60,7 +60,7 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
       if (browser) openBrowser(server.url, () => say("The browser did not open. Open the address above yourself."));
 
       const results = await Promise.race([server.sent, stop.asked]);
-      if (results) return finish(store, plan, rounds, results, say);
+      if (results) return finish(store, plan, rounds, results);
       say("Stopped. The answers are kept; run the same command to go on.");
       return null;
     } finally {
@@ -72,8 +72,8 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
   }
 }
 
-/** @param {Store} store @param {(text: string) => void} say */
-function loadState(store, say) {
+/** @param {Store} store */
+function loadState(store) {
   try {
     return store.load();
   } catch (error) {
@@ -101,8 +101,8 @@ function nothingLeft({ done, counts }) {
   return `Nothing left to check, but ${skipped}. Use --also <id,id> or --all to bring steps back.`;
 }
 
-/** @param {Store} store @param {Plan} plan @param {Round[]} rounds @param {Results} results @param {(text: string) => void} say @returns {Outcome} */
-function finish(store, plan, rounds, results, say) {
+/** @param {Store} store @param {Plan} plan @param {Round[]} rounds @param {Results} results @returns {Outcome} */
+function finish(store, plan, rounds, results) {
   try {
     writeWhole(store.recordPath, buildRecord(plan, rounds));
   } catch (error) {

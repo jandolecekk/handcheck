@@ -73,7 +73,7 @@ No command sets a verdict. That is on purpose.
 
 Exit codes: `0` results were sent or there is nothing left to check, `1` something failed, `2` wrong usage or an invalid plan, `130` stopped by Ctrl+C (answers are kept).
 
-`open` writes only the results to stdout, as JSON. Everything else, including the address of the page, goes to stderr.
+`open` writes only the results to stdout, as JSON. Everything else, including the address of the page, goes to stderr. Control and invisible characters from a plan or a note never reach the terminal: stderr leaves them out, the JSON has them as `\u001b`.
 
 ```json
 {

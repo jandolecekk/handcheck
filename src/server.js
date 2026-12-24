@@ -4,6 +4,7 @@ import http from "node:http";
 import path from "node:path";
 import { Refusal } from "./check.js";
 import { codeOf } from "./files.js";
+import { say } from "./terminal.js";
 
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
 /** @import { AddressInfo } from "node:net" */
@@ -96,7 +97,7 @@ export async function startServer({ check, webDir, port = 0 }) {
     for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
     handle(request, response).catch((error) => {
       if (error instanceof Refusal) return sendJson(response, error.status, { error: error.message });
-      console.error(`handcheck: ${error instanceof Error ? error.message : error}`);
+      say(`handcheck: ${error instanceof Error ? error.message : error}`);
       sendJson(response, 500, { error: "Something failed on this computer. The terminal says more." });
     });
   });
