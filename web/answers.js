@@ -72,7 +72,7 @@ export class Saver {
    * @param {(id: string) => void} onChange
    * @param {{ delay?: number, waits?: number[] }} [options]
    */
-  constructor(save, onChange, { delay = 500, waits = [1000, 2000, 4000, 8000] } = {}) {
+  constructor(save, onChange, { delay = 500, waits = [1000, 2000, 3000] } = {}) {
     this.#save = save;
     this.#onChange = onChange;
     this.#delay = delay;
