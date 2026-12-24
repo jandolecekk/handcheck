@@ -55,8 +55,8 @@ const en = {
   nowAlone: "What you should see",
   cleanup: "Afterwards",
   fixed: "What the agent changed",
-  youWrote: (/** @type {number} */ round) => `What you wrote in round ${round}`,
-  youMarked: (/** @type {number} */ round) => `In round ${round} you marked it broken, without a note.`,
+  fromYou: (/** @type {number} */ round) => `From you in round ${round}`,
+  brokenNoNote: "Marked broken, without a note.",
 
   // The note
   note: "Note",
@@ -189,8 +189,8 @@ const cs = {
   nowAlone: "Co máš vidět",
   cleanup: "Po kontrole",
   fixed: "Co agent změnil",
-  youWrote: (round) => `Tvoje poznámka z ${round}. kola`,
-  youMarked: (round) => `V ${round}. kole to nefungovalo, poznámka chybí.`,
+  fromYou: (round) => `Od tebe z ${round}. kola`,
+  brokenNoNote: "Označeno, že nefunguje, bez poznámky.",
 
   note: "Poznámka",
   noteBroken: "Co se stalo místo toho?",

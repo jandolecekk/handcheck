@@ -139,8 +139,9 @@ export class StepView {
       }, () => item.remove());
     });
     return h("div", { class: "history" },
-      mine && h("section", {}, h("h3", {}, t.youWrote(mine.round)),
-        h("p", {}, mine.note || t.youMarked(mine.round)), mine.shots.length > 0 && pictures),
+      mine && h("section", {}, h("h3", {}, t.fromYou(mine.round)),
+        // An unchecked step can come back with only a note or a picture; then no verdict is claimed.
+        (mine.note || mine.verdict === "broken") && h("p", {}, mine.note || t.brokenNoNote), mine.shots.length > 0 && pictures),
       step.fix && h("section", {}, h("h3", {}, t.fixed), h("p", {}, step.fix)));
   }
 
