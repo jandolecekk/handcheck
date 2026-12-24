@@ -302,7 +302,10 @@ test("a connection that never ends does not keep the server open", async (t) => 
   assert.ok(Date.now() - started < 3000);
 });
 
-test("the results come out only after the page has its answer", async (t) => {
+// Windows takes an answer of any size on loopback at once, so there is no moment to look at.
+const slowReader = { skip: process.platform === "win32" && "Windows does not hold the answer back" };
+
+test("the results come out only after the page has its answer", slowReader, async (t) => {
   const store = new Store(tempDir(), "tea");
   store.prepare();
   // Far more than the system keeps for a connection nobody reads.
