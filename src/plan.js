@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { codeOf } from "./files.js";
 /** @import { Plan, Step } from "./types.js" */
 
 const MAX_STEPS = 100;
@@ -133,3 +136,37 @@ function checkActions(value, path, problems) {
 
 /** One action may be written as plain text; everything after validation sees a list. @param {Step} step */
 const withActionList = (step) => ({ ...step, do: typeof step.do === "string" ? [step.do] : step.do });
+
+/** The plan cannot be used; the message lists everything that is wrong with it. */
+export class PlanError extends Error {}
+
+/** @param {string} file @returns {Plan} */
+export function readPlan(file) {
+  let source;
+  try {
+    source = readFileSync(file, "utf8");
+  } catch (error) {
+    const reason = codeOf(error) === "ENOENT" ? "There is no such file." : `It cannot be read (${codeOf(error)}).`;
+    throw new PlanError(`${file}: ${reason}`);
+  }
+  let data;
+  try {
+    // Some Windows editors start a file with a byte order mark, which JSON does not allow.
+    data = JSON.parse(source.replace(/^\uFEFF/, ""));
+  } catch (error) {
+    throw new PlanError(`${file} is not valid JSON: ${error instanceof Error ? error.message : error}`);
+  }
+  const { plan, problems } = validatePlan(data);
+  if (plan) return plan;
+  throw new PlanError([`${file} has ${problems.length} problem(s):`, ...problems.map((line) => `  ${line}`)].join("\n"));
+}
+
+/**
+ * The name of the plan's folder in .handcheck, made from its file name.
+ * A leading dot must go: a plan called ".gitignore.json" would otherwise take the place of our own file.
+ * @param {string} file
+ */
+export function planName(file) {
+  const name = path.basename(file).replace(/\.json$/i, "");
+  return name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[.-]+|[.-]+$/g, "") || "plan";
+}
