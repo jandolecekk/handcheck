@@ -108,7 +108,7 @@ A repository can carry links. The folders above must be real folders, and the pl
 - `record.md`: rewritten after each round.
 - `lock.json`: the process that has the plan open and its address. A second `open` prints that address and exits with 1. A lock whose process is gone is ignored.
 
-A round is `{ "number", "startedAt", "sentAt": string | null, "commit": string | null, "dirty": boolean, "steps": [Step], "answers": { [id]: Answer } }`. An answer is `{ "verdict": "ok" | "broken" | "skipped" | null, "note": string, "shots": [name], "at": ISO time }`. The steps are a copy, so the record shows what the person really saw.
+A round is `{ "number", "startedAt", "sentAt": string | null, "commit": string | null, "dirty": boolean, "steps": [Step], "answers": { [id]: Answer } }`. An answer is `{ "verdict": "ok" | "broken" | "skipped" | null, "note": string, "shots": [name], "at": ISO time }`. `dirty` means there are changes on top of the commit, untracked files included and the plan itself left out; it is also true when git cannot tell. The steps are a copy, so the record shows what the person really saw.
 
 What `open` does:
 

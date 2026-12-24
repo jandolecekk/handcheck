@@ -29,6 +29,12 @@ test("knows the commit and whether something is on top of it", () => {
   assert.deepEqual(gitState(root, plan), { commit: clean.commit, dirty: true });
 });
 
+test("a repository that git cannot read is never clean", () => {
+  const root = newRepo();
+  writeFileSync(path.join(root, ".git", "index"), "garbage");
+  assert.equal(gitState(root, path.join(root, "app.js")).dirty, true);
+});
+
 test("works outside git", () => {
   const dir = tempDir();
   writeFileSync(path.join(dir, "plan.json"), "{}");

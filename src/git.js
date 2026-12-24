@@ -34,6 +34,7 @@ export function gitRoot(dir) {
 /**
  * What is being checked: the short name of the commit (null before the first one)
  * and whether there is anything on top of it. The plan itself does not count, it is not part of the app.
+ * When git cannot tell, the answer is dirty: nobody may read "clean" where we do not know.
  * @param {string} root
  * @param {string} planPath
  * @returns {{ commit: string | null, dirty: boolean }}
@@ -51,7 +52,7 @@ export function gitState(root, planPath) {
     ":(top)",
     ...(inside ? [`:(top,exclude,literal)${plan}`] : []),
   );
-  return { commit: git(root, "rev-parse", "--verify", "--short", "HEAD") || null, dirty: Boolean(changes) };
+  return { commit: git(root, "rev-parse", "--verify", "--short", "HEAD") || null, dirty: changes === null ? gitRoot(root) !== null : changes !== "" };
 }
 
 /**
