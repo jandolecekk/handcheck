@@ -132,3 +132,28 @@ test("a screenshot whose answer could not be saved leaves no file", (t) => {
   assert.throws(() => check.addShot("a", images.png), /disk full/);
   assert.deepEqual(readdirSync(store.shotsDir), []);
 });
+
+test("sends once and then nothing can change", (t) => {
+  const { check, saved } = open(t, plan(["a", "b"]), [round(1, ["a", "b"], {}, unsent)]);
+  const { name } = check.addShot("a", images.png);
+  assert.throws(() => check.send(), refusal(400), "a picture is not a verdict");
+  check.setAnswer("a", { verdict: "broken", note: "No" });
+  const results = check.send();
+  assert.deepEqual(results.broken[0].shots, [name]);
+  assert.deepEqual(results.unchecked, [{ id: "b", title: "Title of b", note: "" }]);
+  assert.ok(saved().sentAt);
+  assert.throws(() => check.send(), refusal(409));
+  assert.throws(() => check.setAnswer("a", { verdict: "ok", note: "" }), refusal(409));
+  assert.throws(() => check.addShot("a", images.png), refusal(409));
+  assert.throws(() => check.removeShot("a", name), refusal(409));
+});
+
+test("the round stays open when sending could not be saved", (t) => {
+  const { check, store } = open(t, plan(["a"]), [round(1, ["a"], { a: "ok" }, unsent)]);
+  const save = t.mock.method(store, "save", () => {
+    throw new Error("disk full");
+  });
+  assert.throws(() => check.send(), /disk full/);
+  save.mock.restore();
+  assert.equal(check.send().done, true);
+});

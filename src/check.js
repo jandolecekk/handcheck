@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { IMAGE_TYPES, imageKind } from "./images.js";
-import { standings } from "./results.js";
+import { buildResults, standings } from "./results.js";
 import { answerOf, sentRounds } from "./rounds.js";
 
-/** @import { Answer, Language, Plan, Session, State } from "./types.js" */
+/** @import { Answer, Language, Plan, Results, Session, State } from "./types.js" */
 /** @import { Store } from "./store.js" */
 
 const MAX_NOTE = 5000;
@@ -117,6 +117,23 @@ export class Check {
     if (!known) throw new Refusal(404, "There is no such screenshot.");
     const kind = /** @type {keyof typeof IMAGE_TYPES} */ (name.slice(name.lastIndexOf(".") + 1));
     return { file: this.#store.shotPath(name), type: IMAGE_TYPES[kind] };
+  }
+
+  /** Closes the round. Nothing can be changed after that. @returns {Results} */
+  send() {
+    const round = this.#round;
+    if (round.sentAt !== null) throw new Refusal(409, "The results were already sent.");
+    if (!Object.values(round.answers).some((answer) => answer.verdict)) {
+      throw new Refusal(400, "Mark at least one step before you send the results.");
+    }
+    round.sentAt = new Date().toISOString();
+    try {
+      this.#store.save(this.#state);
+    } catch (error) {
+      round.sentAt = null;
+      throw error;
+    }
+    return buildResults(this.#plan, this.#state.rounds);
   }
 
   /** What is saved for a step now. @param {string} id @returns {Omit<Answer, "at">} */
