@@ -1,0 +1,33 @@
+{
+  "name": "handcheck",
+  "version": "0.1.0",
+  "description": "Click through what your coding agent built. Mark each step OK or Broken, and the agent gets back exactly what to fix.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Jan Dolecek",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jandolecekk/handcheck.git"
+  },
+  "keywords": [
+    "coding-agent",
+    "claude-code",
+    "manual-testing",
+    "qa",
+    "human-in-the-loop"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --test \"test/**/*.test.js\"",
+    "guard": "node scripts/guard.js files",
+    "check": "npm run typecheck && npm test && npm run guard",
+    "hooks": "git config core.hooksPath scripts/git-hooks"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
