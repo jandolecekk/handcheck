@@ -1,0 +1,54 @@
+// Small helpers for building the page. Text always goes in as text, never as HTML.
+import { hole } from "./paper.js";
+
+/** @typedef {string | number | boolean | null | undefined} Value */
+/** @typedef {Node | string | null | undefined | false} Child */
+
+/** @param {Element} element @param {Record<string, Value>} attributes */
+export function set(element, attributes) {
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value === null || value === undefined || value === false) element.removeAttribute(name);
+    else element.setAttribute(name, value === true ? "" : String(value));
+  }
+}
+
+/**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {Record<string, Value>} [attributes]
+ * @param {...Child} children
+ * @returns {HTMLElementTagNameMap[K]}
+ */
+export function h(tag, attributes = {}, ...children) {
+  const element = document.createElement(tag);
+  set(element, attributes);
+  element.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
+  return element;
+}
+
+/**
+ * @template {keyof SVGElementTagNameMap} K
+ * @param {K} tag
+ * @param {Record<string, Value>} [attributes]
+ * @param {...Node} children
+ * @returns {SVGElementTagNameMap[K]}
+ */
+export function svg(tag, attributes = {}, ...children) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  set(element, attributes);
+  element.append(...children);
+  return element;
+}
+
+/** @param {Record<string, Value>} attributes @param {() => void} onClick @param {...Child} children */
+export function button(attributes, onClick, ...children) {
+  const element = h("button", { type: "button", ...attributes }, ...children);
+  element.addEventListener("click", onClick);
+  return element;
+}
+
+/** The hole of a verdict as a small picture. @param {import("./answers.js").Verdict} verdict */
+export const mark = (verdict) =>
+  svg("svg", { class: `mark ${verdict}`, viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: hole(verdict, 12, 12, 20) }));
+
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
