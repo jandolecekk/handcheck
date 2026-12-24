@@ -7,7 +7,7 @@ import { hole, piece, rosette } from "./paper.js";
 /** @typedef {import("./i18n.js").Texts} Texts */
 /** @typedef {{ button: HTMLButtonElement, art: SVGSVGElement, paper: SVGPathElement, rim: SVGPathElement, spot: SVGCircleElement, status: HTMLElement, verdict: Verdict | null, first: boolean, last: boolean, waiting: boolean }} Stub */
 
-const HOLE = 25;
+const HOLE = 28;
 const narrow = matchMedia("(max-width: 52rem)");
 
 export class Ticket {
@@ -17,6 +17,7 @@ export class Ticket {
   #drawHead = () => {};
   #texts;
   #count;
+  #head;
   #progress = h("p", { class: "progress" });
   #scroller = h("div", { class: "stubs" });
   element;
@@ -44,12 +45,14 @@ export class Ticket {
     this.#stubs[0].first = true;
     end.last = true;
 
-    this.#scroller.append(this.#head(session), list);
+    this.#head = this.#heading(session);
+    this.#scroller.append(this.#head, list);
     this.element = h("nav", { class: "ticket", "aria-label": texts.ticket }, this.#scroller, this.#passed(session));
 
     // Paper has to be cut again whenever a stub changes its size: fonts load, the window narrows.
     const observer = new ResizeObserver(() => this.#draw());
     observer.observe(this.#scroller);
+    observer.observe(this.#head);
     for (const { button } of this.#stubs) observer.observe(button);
   }
 
@@ -66,7 +69,7 @@ export class Ticket {
   }
 
   /** @param {Session} session */
-  #head(session) {
+  #heading(session) {
     const t = this.#texts;
     const paper = svg("path", { class: "paper" });
     const head = h("header", { class: "head" },
@@ -209,7 +212,7 @@ function drop(verdict, x, y) {
 /** All the paper from the holes comes down at once and stays lying at the bottom of the desk. @param {{ verdict: Verdict, x: number, y: number }[]} holes */
 export function pour(holes) {
   if (calm() || !holes.length) return;
-  const bits = Math.min(110, Math.max(64, holes.length * 5));
+  const bits = Math.min(110, Math.max(64, holes.length * 5), innerWidth / 11);
   for (let i = 0; i < bits; i++) {
     const { verdict, x, y } = holes[i % holes.length];
     const paper = chad(verdict, HOLE * (0.75 + Math.random() * 0.3));
