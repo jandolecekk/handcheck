@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readdirSync, rmSync } from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import { test } from "node:test";
 import { Check } from "../src/check.js";
 import { startServer } from "../src/server.js";
 import { Store } from "../src/store.js";
+import { images } from "./helpers/images.js";
 import { plan } from "./helpers/plans.js";
 import { round } from "./helpers/rounds.js";
 import { tempDir } from "./helpers/temp.js";
@@ -128,4 +131,122 @@ test("says so when the port is taken", async (t) => {
   const rounds = [round(1, ["a"], {}, { sentAt: null })];
   const check = new Check({ plan: plan(["a"]), state: { version: 1, rounds }, store, language: "en" });
   await assert.rejects(startServer({ check, webDir: fakeWeb(tempDir(t)), port: Number(port) }), { code: "EADDRINUSE" });
+});
+
+const json = { "content-type": "application/json" };
+
+/** @param {string} verdict @param {string} [note] */
+const put = (verdict, note = "") => JSON.stringify({ verdict, note });
+
+test("saves an answer and shows it in the session", async (t) => {
+  const { origin, key, store } = await start(t);
+  const headers = { ...key, ...json };
+  const saved = await ask(origin, { method: "PUT", path: "/api/answers/a", headers, body: put("ok", "Žluťoučký ☕") });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json().answer.note, "Žluťoučký ☕");
+  const session = (await ask(origin, { path: "/api/session", headers: key })).json();
+  assert.deepEqual(session.answers.a, saved.json().answer);
+  assert.deepEqual(store.load().rounds[0].answers.a, saved.json().answer);
+});
+
+test("refuses answers it cannot use", async (t) => {
+  const { origin, key } = await start(t);
+  const send = async (/** @type {string} */ body, path = "/api/answers/a", headers = json) =>
+    (await ask(origin, { method: "PUT", path, headers: { ...key, ...headers }, body })).status;
+  assert.equal(await send("{ half"), 400);
+  assert.equal(await send(put("fine")), 400);
+  assert.equal(await send(put("ok"), "/api/answers/nope"), 404);
+  assert.equal(await send(put("ok"), "/api/answers/__proto__"), 404);
+  assert.equal(await send(put("ok"), "/api/answers/a", { "content-type": "text/plain" }), 415);
+  assert.equal(await send(put("ok", "x".repeat(64 * 1024))), 413);
+  assert.equal(await send(put("ok", "x".repeat(6000))), 400);
+});
+
+test("unknown requests end with 404", async (t) => {
+  const { origin, key } = await start(t);
+  const requests = [
+    ["GET", "/api/"],
+    ["GET", "/api/answers/a"],
+    ["POST", "/api/session"],
+    ["GET", "/api/session/more"],
+    ["PUT", "/api/answers/a/shots/x/y"],
+    ["POST", "/api/answers/a/other"],
+    ["DELETE", "/api/answers/a/shots/none.png"],
+    ["GET", "/api/shots/none.png"],
+    ["GET", "/api/shots/..%2fstate.json"],
+    ["GET", "/api/shots/../state.json"],
+  ];
+  for (const [method, path] of requests) {
+    assert.equal((await ask(origin, { method, path, headers: key })).status, 404, `${method} ${path}`);
+  }
+});
+
+test("takes, shows and removes a screenshot", async (t) => {
+  const { origin, key, store } = await start(t);
+  const added = await ask(origin, { method: "POST", path: "/api/answers/a/shots", headers: key, body: images.webp });
+  const { name, answer } = added.json();
+  assert.deepEqual(answer.shots, [name]);
+
+  const shown = await ask(origin, { path: `/api/shots/${name}`, headers: key });
+  assert.equal(shown.headers["content-type"], "image/webp");
+  assert.deepEqual(shown.body, images.webp);
+  assert.equal((await ask(origin, { path: `/api/shots/${name}` })).status, 403, "a screenshot needs the key too");
+
+  rmSync(store.shotPath(name));
+  assert.equal((await ask(origin, { path: `/api/shots/${name}`, headers: key })).status, 404);
+
+  const removed = await ask(origin, { method: "DELETE", path: `/api/answers/a/shots/${name}`, headers: key });
+  assert.deepEqual(removed.json().answer.shots, []);
+});
+
+test("believes the bytes of a picture, not its label", async (t) => {
+  const { origin, key, store } = await start(t);
+  const send = async (/** @type {string | Buffer} */ body) =>
+    (await ask(origin, { method: "POST", path: "/api/answers/a/shots", headers: { ...key, "content-type": "image/png" }, body })).status;
+  assert.equal(await send("<script>alert(1)</script>"), 415);
+  assert.equal(await send(""), 415);
+  assert.equal(await send(Buffer.concat([images.png, Buffer.alloc(10 * 1024 * 1024)])), 413);
+  assert.deepEqual(readdirSync(store.shotsDir), []);
+  assert.equal(await send(Buffer.concat([images.png, Buffer.alloc(10 * 1024 * 1024 - images.png.length)])), 200);
+});
+
+test("stops an endless upload that does not say its size", async (t) => {
+  const { origin, port, key } = await start(t);
+  const socket = net.connect(Number(port), "127.0.0.1");
+  t.after(() => socket.destroy());
+  let answer = "";
+  socket.on("data", (data) => (answer += data));
+  socket.on("error", () => {});
+  socket.write(
+    `POST /api/answers/a/shots HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nTransfer-Encoding: chunked\r\n` +
+      `x-handcheck-key: ${key["x-handcheck-key"]}\r\n\r\n`,
+  );
+  const chunk = Buffer.alloc(1024 * 1024);
+  let sent = 0;
+  const pump = () => {
+    if (socket.destroyed) return;
+    socket.write("100000\r\n");
+    socket.write(chunk);
+    sent++;
+    socket.write("\r\n", () => setImmediate(pump));
+  };
+  pump();
+  await new Promise((resolve) => socket.once("close", resolve));
+  assert.ok(sent < 200, `${sent} MB went through`);
+  if (answer) assert.match(answer, /^HTTP\/1\.1 413 /);
+  assert.equal((await ask(origin)).status, 200, "the server goes on");
+});
+
+test("an answer and screenshots sent together all stay", async (t) => {
+  const { origin, key, store } = await start(t);
+  const shots = Array.from({ length: 6 }, () =>
+    ask(origin, { method: "POST", path: "/api/answers/a/shots", headers: key, body: images.png }),
+  );
+  const notes = ["one", "two", "three"].map((note) =>
+    ask(origin, { method: "PUT", path: "/api/answers/a", headers: { ...key, ...json }, body: put("broken", note) }),
+  );
+  for (const answer of await Promise.all([...shots, ...notes])) assert.equal(answer.status, 200);
+  const saved = store.load().rounds[0].answers.a;
+  assert.equal(saved.shots.length, 6);
+  assert.equal(saved.verdict, "broken");
 });

@@ -11,6 +11,12 @@ import { codeOf } from "./files.js";
 
 const HOST = "127.0.0.1";
 
+const MB = 1024 * 1024;
+const MAX_JSON = 64 * 1024;
+const MAX_SHOT = 10 * MB;
+/** How much of a body that is too big we still read and throw away, so the browser gets to read our answer. */
+const MAX_EXTRA = 32 * MB;
+
 const HEADERS = {
   "Content-Security-Policy":
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; " +
@@ -84,11 +90,37 @@ export async function startServer({ check, webDir, port = 0 }) {
       if (!isKey(request.headers["x-handcheck-key"])) {
         throw new Refusal(403, "The key is missing or wrong. Open the address from the terminal again.");
       }
-      throw new Refusal(404, "There is nothing here.");
+      return api(request, response, address);
     }
     const file = page.get(address);
     if (!file || (request.method !== "GET" && request.method !== "HEAD")) throw new Refusal(404, "There is nothing here.");
     sendBytes(response, file.type, file.body);
+  }
+
+  /** @param {IncomingMessage} request @param {ServerResponse} response @param {string} address */
+  async function api(request, response, address) {
+    // Step ids and screenshot names have only plain characters, so nothing in an address needs decoding.
+    const parts = address.split("/").slice(2);
+    const [area, name, shots, shot] = parts;
+    const route = `${request.method} ${area} ${parts.length}`;
+
+    if (route === "GET session 1") return sendJson(response, 200, check.session());
+    if (route === "PUT answers 2") {
+      const input = await readJson(request);
+      return sendJson(response, 200, { answer: check.setAnswer(name, input) });
+    }
+    if (route === "POST answers 3" && shots === "shots") {
+      const bytes = await readBody(request, MAX_SHOT, "The screenshot is bigger than 10 MB.");
+      return sendJson(response, 200, check.addShot(name, bytes));
+    }
+    if (route === "DELETE answers 4" && shots === "shots") {
+      return sendJson(response, 200, { answer: check.removeShot(name, shot) });
+    }
+    if (route === "GET shots 2") {
+      const { file, type } = check.findShot(name);
+      return sendBytes(response, type, readShot(file));
+    }
+    throw new Refusal(404, "There is nothing here.");
   }
 
   await new Promise((resolve, reject) => {
@@ -117,9 +149,60 @@ function keyChecker(key) {
     typeof given === "string" && timingSafeEqual(hash(given), expected);
 }
 
+/** @param {string} file */
+function readShot(file) {
+  try {
+    return readFileSync(file);
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") throw new Refusal(404, "The file with this screenshot is gone.");
+    throw error;
+  }
+}
+
+/** @param {IncomingMessage} request @returns {Promise<unknown>} */
+async function readJson(request) {
+  const type = request.headers["content-type"]?.split(";")[0].trim().toLowerCase();
+  if (type !== "application/json") throw new Refusal(415, "The request must be JSON.");
+  const body = await readBody(request, MAX_JSON, "The request is bigger than 64 KB.");
+  try {
+    return JSON.parse(body.toString("utf8"));
+  } catch {
+    throw new Refusal(400, "The request is not valid JSON.");
+  }
+}
+
+/**
+ * Reads a body and never holds more than the limit in memory.
+ * @param {IncomingMessage} request
+ * @param {number} limit
+ * @param {string} tooBig  What to say when there is more.
+ * @returns {Promise<Buffer>}
+ */
+function readBody(request, limit, tooBig) {
+  return new Promise((resolve, reject) => {
+    /** @type {Buffer[]} */
+    const chunks = [];
+    let size = 0;
+    const refuse = () => reject(new Refusal(413, tooBig));
+    if (Number(request.headers["content-length"]) > limit + MAX_EXTRA) return refuse();
+    request.on("data", (/** @type {Buffer} */ chunk) => {
+      size += chunk.length;
+      if (size <= limit) chunks.push(chunk);
+      else chunks.length = 0;
+      if (size > limit + MAX_EXTRA) refuse();
+    });
+    request.on("end", () => (size > limit ? refuse() : resolve(Buffer.concat(chunks))));
+    const cutOff = () => reject(new Refusal(400, "The request was cut off."));
+    request.on("close", cutOff);
+    request.on("error", cutOff);
+  });
+}
+
 /** @param {ServerResponse} response @param {number} status @param {unknown} body */
 function sendJson(response, status, body) {
   response.statusCode = status;
+  // The rest of a body that was too big may still be on its way.
+  if (status === 413) response.setHeader("Connection", "close");
   sendBytes(response, "application/json; charset=utf-8", Buffer.from(JSON.stringify(body)));
 }
 
