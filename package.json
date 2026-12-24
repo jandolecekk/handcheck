@@ -16,6 +16,16 @@
     "qa",
     "human-in-the-loop"
   ],
+  "bin": {
+    "handcheck": "bin/handcheck.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "skills",
+    "examples"
+  ],
   "engines": {
     "node": ">=22"
   },
