@@ -120,8 +120,8 @@ function open(session, api) {
 
   /** Steps the person touched here, so that "Saved" never shows before there was anything to save. @type {Set<string>} */
   const touched = new Set();
-  /** Why the server refused a save, by step. @type {Map<string, string>} */
-  const refusals = new Map();
+  /** Steps whose save the server refused, as opposed to not answering. @type {Set<string>} */
+  const refusals = new Set();
   let current = Math.max(0, nextUnchecked(verdicts(), steps.length - 1));
   if (steps.length && verdicts().every(Boolean)) current = steps.length;
   let over = false;
@@ -138,12 +138,12 @@ function open(session, api) {
 
   const saver = new Saver(async (id, draft) => {
     try {
-      if (draft.note.length > NOTE_LIMIT) throw new Refused(413, t.noteTooLong(draft.note.length - NOTE_LIMIT));
+      if (draft.note.length > NOTE_LIMIT) throw new Refused(413, "too long");
       await api.save(id, draft);
       refusals.delete(id);
     } catch (error) {
       if (error instanceof Refused) {
-        refusals.set(id, error.message);
+        refusals.add(id);
         if (error.status === 409) end(alreadySent);
       }
       throw error;
@@ -153,13 +153,15 @@ function open(session, api) {
     drawBanner();
   });
   const shots = new Shots(api, (id) => {
+    if (!over && shots.of(id).some((shot) => shot.refused === 409)) end(alreadySent);
     if (id === steps[current]?.id) view?.drawShots();
   });
   for (const { id } of steps) shots.known(id, lookUp(session.answers, id)?.shots ?? []);
 
   function drawSaved() {
     const { id } = steps[current];
-    view?.drawSaved(touched.has(id) ? saver.state(id) : "none", refusals.get(id));
+    const over = draftOf(id).note.length - NOTE_LIMIT;
+    view?.drawSaved(touched.has(id) ? saver.state(id) : "none", over > 0 ? t.noteTooLong(over) : refusals.has(id) ? t.refused : "");
   }
 
   let lost = false;
@@ -319,7 +321,7 @@ function open(session, api) {
         end(alreadySent);
         return;
       }
-      trouble = error instanceof Refused ? t.sendRefused(error.message) : t.sendFailed;
+      trouble = error instanceof Refused ? t.sendRefused(error.status === 400 ? t.finishNothingText : t.refused) : t.sendFailed;
     } finally {
       sending = false;
     }
@@ -424,7 +426,7 @@ function summary(text) {
 
 async function start() {
   speak(language);
-  const key = decodeURIComponent(location.hash.slice(1));
+  const key = location.hash.slice(1);
   if (!key) return notice(() => ({ title: t.noKey, text: t.noKeyText }));
   notice(() => ({ title: t.loading }), "loading");
   const api = createClient(key);
@@ -436,7 +438,7 @@ async function start() {
     if (!(error instanceof Refused) && !(error instanceof TypeError) && !(error instanceof DOMException)) console.error(error);
     if (error instanceof Refused && error.status === 403) notice(() => ({ title: t.noKey, text: t.noKeyText }));
     else if (error instanceof Refused && error.status === 409) alreadySent();
-    else if (error instanceof Refused) notice(() => ({ title: t.broke, text: error.message, again: true }));
+    else if (error instanceof Refused) notice(() => ({ title: t.broke, text: t.refused, again: true }));
     else notice(() => ({ title: t.gone, text: t.goneText, again: true }));
   }
 }

@@ -1,7 +1,7 @@
 // The screenshots of each step: loading, uploading one after another, trying again, removing.
 import { Refused } from "./answers.js";
 
-/** @typedef {{ name: string | null, url: string | null, state: "loading" | "ready" | "saving" | "failed", image: Blob | null, why: string }} Shot */
+/** @typedef {{ name: string | null, url: string | null, state: "loading" | "ready" | "saving" | "failed", image: Blob | null, refused: number | null }} Shot */
 
 export const SHOT_LIMIT = 10;
 const SIZE_LIMIT = 10 * 1024 * 1024;
@@ -13,6 +13,18 @@ export function problem(image, have) {
   if (image.size > SIZE_LIMIT) return "shotSize";
   if (have >= SHOT_LIMIT) return "shotCount";
   return null;
+}
+
+/**
+ * The text for an upload the server refused. Its own sentence is in English, so the page goes by the status.
+ * @param {number} status
+ * @param {number} have
+ */
+export function refusal(status, have) {
+  if (status === 413) return "shotSize";
+  if (status === 415) return "shotType";
+  if (status === 409) return "alreadySent";
+  return status === 400 && have > SHOT_LIMIT ? "shotCount" : "refused";
 }
 
 export class Shots {
@@ -32,7 +44,7 @@ export class Shots {
 
   /** The images the server already has. @param {string} id @param {string[]} names */
   known(id, names) {
-    this.#lists.set(id, names.map((name) => ({ name, url: null, state: "loading", image: null, why: "" })));
+    this.#lists.set(id, names.map((name) => ({ name, url: null, state: "loading", image: null, refused: null })));
   }
 
   /** @param {string} id @returns {readonly Shot[]} */
@@ -71,7 +83,7 @@ export class Shots {
   /** @param {string} id @param {Blob} image */
   add(id, image) {
     /** @type {Shot} */
-    const shot = { name: null, url: URL.createObjectURL(image), state: "saving", image, why: "" };
+    const shot = { name: null, url: URL.createObjectURL(image), state: "saving", image, refused: null };
     this.#lists.set(id, [...this.of(id), shot]);
     return this.#upload(id, shot);
   }
@@ -115,7 +127,7 @@ export class Shots {
         shot.state = "ready";
       } catch (error) {
         shot.state = "failed";
-        shot.why = error instanceof Refused ? error.message : "";
+        shot.refused = error instanceof Refused ? error.status : null;
       }
       // Removed while it was on its way: take it off the server as well.
       if (!this.of(id).includes(shot)) {

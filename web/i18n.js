@@ -85,6 +85,7 @@ const en = {
   shotType: "That is not a PNG, JPEG, WebP or GIF image.",
   shotSize: "That image is over 10 MB.",
   shotCount: "A step can hold 10 screenshots.",
+  refused: "handcheck did not accept it.",
   shotNotRemoved: "The screenshot could not be removed. Try it again.",
 
   // Before sending
@@ -217,6 +218,7 @@ const cs = {
   shotType: "Tohle není obrázek PNG, JPEG, WebP ani GIF.",
   shotSize: "Obrázek má víc než 10 MB.",
   shotCount: "Ke kroku se vejde 10 snímků.",
+  refused: "handcheck to nepřijal.",
   shotNotRemoved: "Snímek se nepodařilo odebrat. Zkus to znovu.",
 
   finishReady: "Můžeš odeslat",

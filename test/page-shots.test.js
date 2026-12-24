@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Refused } from "../web/answers.js";
-import { problem, Shots } from "../web/shots.js";
+import { problem, refusal, Shots } from "../web/shots.js";
 
 const image = () => new Blob(["x"], { type: "image/png" });
 
@@ -24,6 +24,14 @@ test("an image is checked before it is sent", () => {
   assert.equal(problem({ type: "image/svg+xml", size: 10 }, 0), "shotType");
   assert.equal(problem({ type: "image/png", size: 11 * 1024 * 1024 }, 0), "shotSize");
   assert.equal(problem({ type: "image/png", size: 10 }, 10), "shotCount");
+});
+
+test("a refused upload is explained by its status, in the language of the page", async () => {
+  assert.deepEqual([[413, 1], [415, 1], [409, 1], [400, 11], [400, 2], [404, 1]].map(([status, have]) => refusal(status, have)),
+    ["shotSize", "shotType", "alreadySent", "shotCount", "refused", "refused"]);
+  const { shots } = make({ addShot: async () => { throw new Refused(413, "too big"); } });
+  await shots.add("a", image());
+  assert.equal(shots.of("a")[0].refused, 413);
 });
 
 test("a failed upload stays on the page and can be tried again", async () => {

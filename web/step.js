@@ -1,6 +1,6 @@
 // One step on the sheet: where to go, what to do, what to compare, and the answer to it.
 import { button, h, mark, set } from "./dom.js";
-import { SHOT_LIMIT, SHOT_TYPES } from "./shots.js";
+import { refusal, SHOT_LIMIT, SHOT_TYPES } from "./shots.js";
 
 /** @typedef {import("./answers.js").Verdict} Verdict */
 /** @typedef {import("./answers.js").Draft} Draft */
@@ -182,7 +182,7 @@ export class StepView {
           ? button({ class: "thumb", "aria-label": t.enlarge(i + 1) }, () => this.#actions.enlarge(url, t.shot(i + 1)), h("img", { src: url, alt: "" }))
           : h("span", { class: "thumb" }),
         shot.state === "saving" && h("span", { class: "shot-state" }, t.uploading),
-        shot.state === "failed" && h("span", { class: "shot-state" }, shot.why || t.shotFailed),
+        shot.state === "failed" && h("span", { class: "shot-state" }, shot.refused ? t[refusal(shot.refused, shots.length)] : t.shotFailed),
         shot.state === "failed" && button({ class: "quiet" }, () => this.#actions.retryShot(shot), t.retryShot),
         button({ class: "remove", "aria-label": t.removeShot(i + 1), title: t.removeShot(i + 1) }, () => this.#actions.removeShot(shot, i), mark("broken")));
     }));
