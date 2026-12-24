@@ -10,7 +10,7 @@ An agent can run the tests. It cannot tell whether the menu feels right, whether
 
 handcheck turns that into a page. You see one step at a time: where to go, what to press, what it did before and what it should do now. One key marks it OK or Broken. You can add a note or paste a screenshot. When you send the results, the agent gets them as JSON, fixes what is broken and asks you to check only what needs another look.
 
-**When a list in the chat is enough:** for two or three quick steps, use the list. handcheck pays off when there are more steps, more rounds, screenshots to pass along, or when you want a record of what was checked and on which commit.
+**When a list in the chat is enough:** for two or three quick steps, use the list. handcheck pays off when there are more steps, more rounds, screenshots to pass along, or when you want a record of what was checked, each step with its commit.
 
 ## Try it
 
@@ -45,8 +45,8 @@ Other agents have no ready-made skill. Any agent that can write a file, run a co
 1. The agent writes a plan, a JSON file with steps, and runs `handcheck open plan.json`.
 2. The page opens in your browser. You go through the steps and mark each one **OK**, **Broken** or **Skipped**.
 3. You send the results. The command prints them and exits, and that wakes the agent.
-4. The agent fixes the broken steps and runs the same command again. The new round holds what was broken or left unchecked, what changed, and the steps the fix may have touched.
-5. It ends when every step is OK. A record in Markdown says what passed, in which round and on which commit.
+4. The agent fixes the broken steps and runs the same command again. The new round holds the steps that were broken, left unchecked or changed, and the ones the agent adds because the fix may have touched them. Skipped steps come back only if the agent adds them.
+5. It ends when every step is OK. A record in Markdown says for each step whether it passed, in which round and on which commit.
 
 Only your click in the page counts. No command can mark a step, and a skipped step is never counted as OK.
 
@@ -55,7 +55,7 @@ Only your click in the page counts. No command can mark a step, and a skipped st
 | Command | What it does |
 |---|---|
 | `handcheck open <plan.json>` | Opens the page and waits until you send the results |
-| `handcheck record <plan.json>` | Prints the record in Markdown |
+| `handcheck record <plan.json>` | Prints the record in Markdown. With `--json`, prints the results of the last round you sent. Changes nothing |
 | `handcheck demo` | Opens the demo |
 | `handcheck install-skill` | Copies the skill for Claude Code. Keeps a copy you have changed, unless you add `--force` |
 | `handcheck --help`, `--version` | |
@@ -69,6 +69,8 @@ Options of `open`:
 | `--lang en\|cs` | Language of the page |
 | `--port <n>` | Port of the page. The default is any free one |
 | `--no-browser` | Prints the address and opens nothing |
+
+If the last round was not sent yet, `open` continues it. `--also` and `--all` then clear the answers of the steps they add.
 
 Exit codes: `0` results were sent or nothing is left to check, `1` something failed, `2` wrong usage or an invalid plan, `130` stopped by Ctrl+C, with your answers kept.
 
@@ -93,7 +95,7 @@ Exit codes: `0` results were sent or nothing is left to check, `1` something fai
 }
 ```
 
-A step needs `id`, `title`, `do` and `expect`. The rest is optional. `beforeUrl` links to the old version if it still runs somewhere, and `fix` says what changed since the last round. All fields are described in [the design](docs/design.md#the-plan), and [examples/language-menu.json](examples/language-menu.json) is a whole file.
+A step needs `id`, `title`, `do` and `expect`. The rest is optional. `beforeUrl` links to the old version if it still runs somewhere, and `fix` says what changed since the last round. An `id` has lowercase letters, digits and dashes, with no dash at either end, and a step has at most 50 actions. Each plan needs its own file name, because the answers are kept under it. All fields are described in [the design](docs/design.md#the-plan), and [examples/language-menu.json](examples/language-menu.json) is a whole file.
 
 A good step has exact button names and one result you can see. "Check that the cart works" is not a step. "Press Remove next to the blue mug, and the mug disappears" is.
 
@@ -101,7 +103,7 @@ A good step has exact button names and one result you can see. "Check that the c
 
 - Everything stays on your computer. There is no cloud service, no account and no telemetry.
 - The page is served on `127.0.0.1` only and needs a random key that is in its address.
-- Answers, screenshots and the record are in `.handcheck/` in the root of your repository, which handcheck keeps out of git. To forget a check, delete its folder there.
+- Answers, screenshots and the record are in `.handcheck/<name>/` in the root of the git repository the plan is in, wherever you run the command. handcheck keeps that folder out of git and refuses to use answers that git tracks. To forget a check, delete its folder.
 - The results go to whoever ran the command. If that is an agent using a cloud model, your notes and the screenshots it opens go to that model like the rest of your conversation.
 
 ## Limits
