@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+.handcheck/
+CLAUDE.local.md
+.env*
+*.log
+# Words the guard must never let into a commit, one per line. Yours, so it stays on your machine.
+.guard-words
