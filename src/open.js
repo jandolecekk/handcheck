@@ -29,7 +29,8 @@ const showAgain = (planPath) => {
   return `handcheck record ${/^[\w./\\-]+$/.test(file) ? file : JSON.stringify(file)} --json`;
 };
 
-const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
+/** The person closing the page's round without sending it. SIGHUP is left alone; the answers are on the disk anyway. */
+const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM"]);
 
 /**
  * Opens the page for one round and waits for the person.
@@ -43,7 +44,7 @@ const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
  * @param {boolean} options.all
  * @param {number} [options.port]
  * @param {boolean} options.browser
- * @returns {Promise<Outcome | null>}  null when the person stopped it
+ * @returns {Promise<Outcome | null>}  null when it was stopped before the results were sent
  */
 export async function openCheck({ plan, planPath, root, webDir, language, also, all, port, browser }) {
   const store = findStore(planPath, root);
@@ -54,7 +55,7 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
     }
     throw error;
   });
-  const stop = listenForStop();
+  const stopped = listenForStop();
   try {
     const before = loadState(store);
     refuseOtherPlan(before, planPath, root);
@@ -79,7 +80,8 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
     const sent = opened.continued ? null : rounds.at(-2);
     if (sent?.sentAt) say(`Round ${sent.number} was sent on ${minute(sent.sentAt)}. ${showAgain(planPath)} prints its results.`);
 
-    const server = await startOn(port, { check: new Check({ plan, state, store, language, version }), webDir });
+    const check = new Check({ plan, state, store, language, version });
+    const server = await startOn(port, { check, webDir });
     try {
       lock.publish(server.url);
       const left = round.steps.length;
@@ -88,8 +90,11 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
       say("Waiting for the results. Ctrl+C stops it and keeps the answers.");
       if (browser) openBrowser(server.url, () => say("The browser did not open. Open the address above yourself."));
 
-      const results = await Promise.race([server.sent, stop.asked]);
-      if (results) return finish(store, plan, rounds, results);
+      await Promise.race([server.sent, stopped]);
+      // The results may have been sent at the very moment of the stop, so look only when no request can come any more.
+      await server.close();
+      if (round.sentAt) return finish(store, plan, rounds, buildResults(plan, rounds));
+      if (!check.isSaved()) throw new Error(`Stopped, but the last answers could not be saved in ${store.dir}.`);
       say("Stopped. The answers are kept; run the same command to go on.");
       return null;
     } finally {
@@ -97,7 +102,6 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
     }
   } finally {
     lock.release();
-    stop.forget();
   }
 }
 
@@ -148,17 +152,12 @@ function finish(store, plan, rounds, results) {
   return withPlaces(store, results);
 }
 
-/** Turns the first Ctrl+C into a tidy end. The second one works as usual, in case the tidy end hangs. */
-function listenForStop() {
-  /** @type {() => void} */
-  let stop = () => {};
-  /** @type {Promise<null>} */
-  const asked = new Promise((resolve) => (stop = () => resolve(null)));
-  for (const signal of STOP_SIGNALS) process.once(signal, stop);
-  return {
-    asked,
-    forget() {
-      for (const signal of STOP_SIGNALS) process.off(signal, stop);
-    },
-  };
-}
+/**
+ * Turns the first Ctrl+C into a tidy end, also while the results are being printed.
+ * The second one works as usual, in case the tidy end hangs.
+ * @returns {Promise<void>}
+ */
+const listenForStop = () =>
+  new Promise((resolve) => {
+    for (const signal of STOP_SIGNALS) process.once(signal, () => resolve());
+  });

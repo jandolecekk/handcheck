@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { codeOf } from "./files.js";
 import { openCheck, withPlaces } from "./open.js";
 import { findStore, refuseOtherPlan, rootOf } from "./place.js";
 import { PlanError, readPlan } from "./plan.js";
@@ -40,7 +41,7 @@ Other options
 
 Exit codes
   0  results were sent, or there is nothing left to check
-  1  something failed
+  1  something failed, also when the results could not be printed
   2  wrong usage or an invalid plan
   130  stopped by Ctrl+C; the answers are kept
 `;
@@ -82,6 +83,9 @@ const STOPPED = 130;
 export async function main(argv, { webDir = WEB_DIR, load = (file) => import(new URL(file, import.meta.url).href) } = {}) {
   // Windows looks for a program in the current folder first, so a repository could bring its own git.exe.
   process.env.NoDefaultCurrentDirectoryInExePath = "1";
+  // Whoever started us may be gone. Without a listener the first write to a closed pipe would end in a stack trace;
+  // print() reports the failure itself and nobody is left to read what goes to stderr.
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
   try {
     return await run(argv, webDir, load);
   } catch (error) {
@@ -213,7 +217,10 @@ function record(planPath, json) {
  */
 function print(text) {
   return new Promise((resolve, reject) => {
-    process.stdout.write(text, (error) => (error ? reject(error) : resolve(0)));
+    process.stdout.write(text, (error) => {
+      if (error) reject(new Error(`The output could not be written (${codeOf(error)}). handcheck record <plan.json> --json prints the results again.`));
+      else resolve(0);
+    });
   });
 }
 

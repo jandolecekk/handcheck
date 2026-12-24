@@ -29,6 +29,7 @@ export class Check {
   #store;
   #language;
   #version;
+  #failed = false;
 
   /**
    * @param {{ plan: Plan, state: State, store: Store, language: Language, version: () => Version }} options
@@ -133,12 +134,27 @@ export class Check {
     }
     round.sentAt = new Date().toISOString();
     try {
-      this.#store.save(this.#state);
+      this.#write();
     } catch (error) {
       round.sentAt = null;
       throw error;
     }
     return buildResults(this.#plan, this.#state.rounds);
+  }
+
+  /** Is everything the person did on the disk? Somebody may have removed the folder or filled the disk meanwhile. */
+  isSaved() {
+    try {
+      return !this.#failed && JSON.stringify(this.#store.load()) === JSON.stringify(this.#state);
+    } catch {
+      return false;
+    }
+  }
+
+  #write() {
+    this.#failed = true;
+    this.#store.save(this.#state);
+    this.#failed = false;
   }
 
   /** What is saved for a step now. @param {string} id @returns {Omit<Answer, "at">} */
@@ -154,7 +170,7 @@ export class Check {
     const before = answerOf(this.#round, id);
     this.#round.answers[id] = answer;
     try {
-      this.#store.save(this.#state);
+      this.#write();
     } catch (error) {
       if (before) this.#round.answers[id] = before;
       else delete this.#round.answers[id];

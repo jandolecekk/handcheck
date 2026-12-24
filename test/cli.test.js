@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -400,4 +401,55 @@ test("the record says which commit each verdict was given on", { skip: process.p
   const { record } = JSON.parse((await second.ended).stdout);
   const rows = readFileSync(record, "utf8").split("\n").filter((line) => line.startsWith("| "));
   assert.deepEqual(rows.slice(1).map((row) => row.split("|")[4].trim()), [`\`${one}\``, `\`${two}\``]);
+});
+
+const signals = { skip: process.platform === "win32" && "a signal just kills there" };
+
+test("SIGTERM ends it as tidily as Ctrl+C", signals, async (t) => {
+  const dir = project();
+  const page = await open(t, dir);
+  page.child.kill("SIGTERM");
+  assert.equal((await page.ended).code, 130);
+  assert.ok(!existsSync(new Store(dir, "tea").lockPath));
+});
+
+test("results sent at the moment of a stop still come out", signals, async (t) => {
+  const page = await open(t, project());
+  await page.mark("a", "broken", "Just in time");
+  const { port, hash } = new URL(page.url);
+  const socket = net.connect(Number(port), "127.0.0.1");
+  socket.on("error", () => {});
+  socket.write(`POST /api/send HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nx-handcheck-key: ${hash.slice(1)}\r\n`);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  page.child.kill("SIGTERM");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  socket.write("\r\n");
+  const { code, stdout } = await page.ended;
+  assert.equal(code, 0);
+  assert.equal(JSON.parse(stdout).broken[0].note, "Just in time");
+});
+
+test("does not claim the answers are kept when they are not", signals, async (t) => {
+  const dir = project();
+  const page = await open(t, dir);
+  await page.mark("a", "ok");
+  rmSync(path.join(dir, ".handcheck"), { recursive: true });
+  page.child.kill("SIGINT");
+  const { code, stderr } = await page.ended;
+  assert.equal(code, 1);
+  assert.match(stderr, /could not be saved/);
+  assert.doesNotMatch(stderr, /answers are kept; run/);
+});
+
+test("a closed stdout is no reason for a stack trace", async (t) => {
+  const dir = project();
+  const page = await open(t, dir);
+  page.child.stdout.destroy();
+  await page.mark("a", "ok");
+  await page.api("POST", "/send");
+  const { code, stderr } = await page.ended;
+  assert.equal(code, 1);
+  assert.match(stderr, /could not be written \(\w+\)\. handcheck record <plan\.json> --json/);
+  assert.doesNotMatch(stderr, /\n {4}at /);
+  assert.equal(JSON.parse((await run(dir, "record", "tea.json", "--json")).stdout).counts.ok, 1);
 });

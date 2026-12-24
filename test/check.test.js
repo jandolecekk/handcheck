@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { test } from "node:test";
 import { Check, Refusal } from "../src/check.js";
 import { Store } from "../src/store.js";
@@ -189,4 +189,19 @@ test("the round stays open when sending could not be saved", (t) => {
   assert.throws(() => check.send(), /disk full/);
   save.mock.restore();
   assert.equal(check.send().done, true);
+});
+
+test("knows whether everything is on the disk", () => {
+  const { check, store } = open(plan(["a"]), [round(1, ["a"], {}, unsent)]);
+  store.save({ version: 1, rounds: [round(1, ["a"], {}, unsent)] });
+  assert.equal(check.isSaved(), true);
+  check.setAnswer("a", { verdict: "ok", note: "" });
+  assert.equal(check.isSaved(), true);
+  rmSync(store.home, { recursive: true });
+  assert.equal(check.isSaved(), false);
+  assert.throws(() => check.setAnswer("a", { verdict: "broken", note: "" }));
+  store.prepare();
+  assert.equal(check.isSaved(), false);
+  check.setAnswer("a", { verdict: "broken", note: "" });
+  assert.equal(check.isSaved(), true);
 });
