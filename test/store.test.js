@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { DamagedStateError, Store } from "../src/store.js";
@@ -18,7 +18,7 @@ test("starts empty and gives back what it saved", () => {
   const state = { version: /** @type {const} */ (1), rounds: [round(1, ["constructor"], { constructor: answer("ok") })] };
   store.save(state);
   assert.deepEqual(store.load(), state);
-  assert.deepEqual(readdirSync(store.dir).sort(), ["shots", "state.json"]);
+  assert.deepEqual(readdirSync(store.dir).sort(), [".gitignore", "shots", "state.json"]);
 });
 
 test("answers have no inherited names", () => {
@@ -31,6 +31,7 @@ test("keeps its folder out of git", () => {
   const store = newStore();
   const ignore = path.join(store.home, ".gitignore");
   assert.equal(readFileSync(ignore, "utf8"), "*\n");
+  assert.equal(readFileSync(path.join(store.dir, ".gitignore"), "utf8"), "*\n");
   writeFileSync(ignore, "mine\n");
   store.prepare();
   assert.equal(readFileSync(ignore, "utf8"), "mine\n");
@@ -39,7 +40,11 @@ test("keeps its folder out of git", () => {
 test("recognises a damaged state and leaves it where it is", () => {
   const store = newStore();
   const good = round(1, ["a"], { a: "ok" });
+  const step = good.steps[0];
   const damaged = [
+    JSON.stringify({ version: 1, rounds: [{ ...good, steps: [{ ...step, id: "\u001b[2J" }] }] }),
+    JSON.stringify({ version: 1, rounds: [{ ...good, steps: [{ ...step, fix: 5 }] }] }),
+    JSON.stringify({ version: 1, rounds: [{ ...good, answers: { "\u001b[2J": answer("ok") } }] }),
     "",
     "{ half",
     "null",
@@ -81,4 +86,51 @@ test("adds and removes a picture, and never replaces one", () => {
   store.removeShot("a.png");
   store.removeShot("a.png");
   assert.ok(!existsSync(store.shotPath("a.png")));
+});
+
+/** Makes a link, or says why it cannot. Windows allows links to files only to some. */
+const canLink = (() => {
+  const dir = tempDir();
+  try {
+    symlinkSync(path.join(dir, "x"), path.join(dir, "y"));
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+test("does not go through links that came with a repository", { skip: !canLink && "no links here" }, () => {
+  const outside = tempDir();
+  writeFileSync(path.join(outside, "state.json"), "private");
+  for (const place of ["home", "dir", "shotsDir"]) {
+    const store = new Store(tempDir(), "tea");
+    const link = { home: store.home, dir: store.dir, shotsDir: store.shotsDir }[place] ?? "";
+    mkdirSync(path.dirname(link), { recursive: true });
+    symlinkSync(outside, link, "junction");
+    assert.throws(() => store.prepare(), /is a link or not a folder/, place);
+    assert.throws(() => store.load(), /is a link or not a folder/, place);
+  }
+  assert.deepEqual(readdirSync(outside), ["state.json"]);
+
+  const ignored = new Store(tempDir(), "tea");
+  mkdirSync(ignored.home);
+  symlinkSync(path.join(outside, "made"), path.join(ignored.home, ".gitignore"));
+  assert.throws(() => ignored.prepare(), /\.gitignore is a link/);
+  assert.ok(!existsSync(path.join(outside, "made")));
+
+  const store = newStore();
+  symlinkSync(path.join(outside, "state.json"), store.statePath);
+  assert.throws(() => store.load(), (error) => !(error instanceof DamagedStateError) && /is a link/.test(String(error)));
+
+  rmSync(store.statePath);
+  store.save({ version: 1, rounds: [round(1, ["a"], { a: answer("broken", { shots: ["x.png"] }) })] });
+  symlinkSync(path.join(outside, "state.json"), store.shotPath("x.png"));
+  assert.throws(() => store.load(), /x\.png is a link/);
+});
+
+test("does not read a state of an absurd size", () => {
+  const store = newStore();
+  writeFileSync(store.statePath, "");
+  truncateSync(store.statePath, 65 * 1024 * 1024);
+  assert.throws(() => store.load(), /is bigger than 65536 KB/);
 });

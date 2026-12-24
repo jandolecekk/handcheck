@@ -102,6 +102,7 @@ test("reads a plan file, also one with a byte order mark", () => {
 test("says what is wrong with a plan file", () => {
   const file = path.join(tempDir(), "plan.json");
   assert.throws(() => readPlan(file), (error) => error instanceof PlanError && /no such file/.test(error.message));
+  assert.throws(() => readPlan(path.dirname(file)), (error) => error instanceof PlanError && /not a plain file/.test(error.message));
   writeFileSync(file, "{ nope");
   assert.throws(() => readPlan(file), /is not valid JSON/);
   writeFileSync(file, '{ "title": "T" }');
@@ -110,7 +111,7 @@ test("says what is wrong with a plan file", () => {
 
 test("a hopeless plan does not flood the terminal", () => {
   const file = path.join(tempDir(), "plan.json");
-  writeFileSync(file, JSON.stringify({ title: "T", steps: Array(200_000).fill({ ["x".repeat(500)]: 1 }) }));
+  writeFileSync(file, JSON.stringify({ title: "T", steps: Array(2000).fill({ ["x".repeat(500)]: 1 }) }));
   assert.throws(
     () => readPlan(file),
     (error) => error instanceof PlanError && error.message.split("\n").length === 52 && /\n {2}and \d+ more$/.test(error.message) && error.message.length < 10_000,

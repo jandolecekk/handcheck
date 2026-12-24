@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { Refusal } from "./check.js";
-import { codeOf } from "./files.js";
+import { codeOf, readPlain } from "./files.js";
 import { say } from "./terminal.js";
 
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
@@ -209,7 +209,7 @@ function keyChecker(key) {
 /** @param {string} file */
 function readShot(file) {
   try {
-    return readFileSync(file);
+    return readPlain(file, MAX_SHOT);
   } catch (error) {
     if (codeOf(error) === "ENOENT") throw new Refusal(404, "The file with this screenshot is gone.");
     throw error;

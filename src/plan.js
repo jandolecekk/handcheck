@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import { codeOf } from "./files.js";
+import { codeOf, readPlain, UnusableFileError } from "./files.js";
 /** @import { Plan, Step } from "./types.js" */
 
+const MAX_FILE = 4 * 1024 * 1024;
 const MAX_STEPS = 100;
 const MAX_TEXT = 2000;
 const MAX_ACTIONS = 50;
@@ -147,8 +147,9 @@ export class PlanError extends Error {}
 export function readPlan(file) {
   let source;
   try {
-    source = readFileSync(file, "utf8");
+    source = readPlain(file, MAX_FILE).toString("utf8");
   } catch (error) {
+    if (error instanceof UnusableFileError) throw new PlanError(error.message);
     const reason = codeOf(error) === "ENOENT" ? "There is no such file." : `It cannot be read (${codeOf(error)}).`;
     throw new PlanError(`${file}: ${reason}`);
   }

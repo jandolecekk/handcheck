@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { renameSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { codeOf, writeWhole } from "./files.js";
+import { codeOf, readPlain, writeWhole } from "./files.js";
 
 /** @typedef {{ pid: number, token: string, url: string | null, startedAt: string }} LockInfo */
 
 const ADDRESS = /^http:\/\/127\.0\.0\.1:\d+\/#[\w-]+$/;
+const MAX_LOCK = 64 * 1024;
 const ASK_EVERY = 50;
 
 /** Another handcheck has the plan open. `url` is null while it is still starting. */
@@ -75,7 +76,7 @@ function create(file, info) {
 /** @param {string} file @returns {LockInfo | "gone" | null} null when it makes no sense */
 function read(file) {
   try {
-    const info = JSON.parse(readFileSync(file, "utf8"));
+    const info = JSON.parse(readPlain(file, MAX_LOCK).toString("utf8"));
     const makesSense =
       Number.isInteger(info?.pid) &&
       info.pid > 0 &&

@@ -1,10 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { codeOf, writeWhole } from "./files.js";
+import { codeOf, readPlain, refuseFakeFolder, UnusableFileError, writeWhole } from "./files.js";
+import { validatePlan } from "./plan.js";
 
 /** @import { State } from "./types.js" */
 
 const SHOT_NAME = /^[a-z0-9-]+\.(?:png|jpg|webp|gif)$/;
+const MAX_STATE = 64 * 1024 * 1024;
 const COMMIT = /^[0-9a-f]{4,64}$/;
 
 /** state.json cannot be read as a state. */
@@ -24,16 +26,22 @@ export class Store {
 
   /** Makes the folders and keeps them out of git. */
   prepare() {
+    this.#refuseLinks();
     mkdirSync(this.shotsDir, { recursive: true });
-    const ignore = path.join(this.home, ".gitignore");
-    if (!existsSync(ignore)) writeFileSync(ignore, "*\n");
+    // The one in our own folder counts even when somebody has changed the shared one.
+    for (const dir of [this.home, this.dir]) ignoreAll(path.join(dir, ".gitignore"));
+  }
+
+  #refuseLinks() {
+    for (const dir of [this.home, this.dir, this.shotsDir]) refuseFakeFolder(dir);
   }
 
   /** @returns {State} */
   load() {
+    this.#refuseLinks();
     let source;
     try {
-      source = readFileSync(this.statePath, "utf8");
+      source = readPlain(this.statePath, MAX_STATE).toString("utf8");
     } catch (error) {
       if (codeOf(error) === "ENOENT") return { version: 1, rounds: [] };
       throw error;
@@ -48,8 +56,19 @@ export class Store {
       throw new Error(`${this.statePath} comes from a newer handcheck. Update handcheck and run the command again.`);
     }
     if (!isState(data)) throw new DamagedStateError(`${this.statePath} is damaged.`);
-    for (const round of data.rounds) round.answers = Object.assign(Object.create(null), round.answers);
+    for (const round of data.rounds) {
+      round.answers = Object.assign(Object.create(null), round.answers);
+      for (const { shots } of Object.values(round.answers)) shots.forEach((name) => this.#refuseFakeShot(name));
+    }
     return data;
+  }
+
+  /** The agent opens these files, so a link would lead it wherever the link goes. @param {string} name */
+  #refuseFakeShot(name) {
+    const stat = lstatSync(this.shotPath(name), { throwIfNoEntry: false });
+    if (stat && !stat.isFile()) {
+      throw new UnusableFileError(`${this.shotPath(name)} is a link or not a plain file. Remove it and run the command again.`);
+    }
   }
 
   /** @param {State} state */
@@ -86,6 +105,18 @@ export class Store {
   }
 }
 
+/** @param {string} file */
+function ignoreAll(file) {
+  try {
+    writeFileSync(file, "*\n", { flag: "wx" });
+  } catch (error) {
+    if (codeOf(error) !== "EEXIST") throw error;
+    if (!lstatSync(file).isFile()) {
+      throw new UnusableFileError(`${file} is a link or not a plain file. Remove it and run the command again.`);
+    }
+  }
+}
+
 /**
  * The file is ours, but a crash, a hand edit or a merge can leave anything in it.
  * @param {any} data
@@ -103,23 +134,16 @@ function isRound(round) {
     (round.sentAt === null || isTime(round.sentAt)) &&
     (round.commit === null || (typeof round.commit === "string" && COMMIT.test(round.commit))) &&
     typeof round.dirty === "boolean" &&
-    Array.isArray(round.steps) &&
-    round.steps.every(isStep) &&
+    validatePlan({ title: "Any", steps: round.steps }).problems === null &&
     typeof round.answers === "object" &&
     round.answers !== null &&
+    Object.keys(round.answers).every((id) => round.steps.some((/** @type {any} */ step) => step.id === id)) &&
     Object.values(round.answers).every(isAnswer)
   );
 }
 
 /** @param {unknown} value */
 const isTime = (value) => typeof value === "string" && !Number.isNaN(Date.parse(value));
-
-/** @param {any} step */
-const isStep = (step) =>
-  typeof step?.id === "string" &&
-  typeof step.title === "string" &&
-  typeof step.expect === "string" &&
-  Array.isArray(step.do);
 
 /** @param {any} answer */
 const isAnswer = (answer) =>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
@@ -79,6 +79,13 @@ test("ignores a lock that makes no sense", async () => {
     writeFileSync(file, source);
     (await acquireLock(file, { patience: 0 })).release();
   }
+});
+
+test("replaces a link instead of following it", { skip: process.platform === "win32" && "links need rights there" }, async () => {
+  const file = lockFile();
+  symlinkSync("/dev/zero", file);
+  (await acquireLock(file, { patience: 0 })).release();
+  assert.ok(!existsSync(file));
 });
 
 test("releases only its own lock", async () => {
