@@ -123,8 +123,17 @@ function ignoreAll(file) {
  * @returns {data is State}
  */
 function isState(data) {
-  return data?.version === 1 && Array.isArray(data.rounds) && data.rounds.every(isRound);
+  return (
+    data?.version === 1 &&
+    (data.plan === undefined || isInside(data.plan)) &&
+    Array.isArray(data.rounds) &&
+    data.rounds.every(isRound)
+  );
 }
+
+/** A relative path that stays under the root. @param {unknown} value */
+const isInside = (value) =>
+  typeof value === "string" && !path.isAbsolute(value) && !value.split(/[\\/]/).includes("..") && !/\p{Cc}/u.test(value);
 
 /** @param {any} round */
 function isRound(round) {

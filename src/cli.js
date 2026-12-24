@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { openCheck } from "./open.js";
-import { findStore, rootOf } from "./place.js";
+import { findStore, refuseOtherPlan, rootOf } from "./place.js";
 import { PlanError, readPlan } from "./plan.js";
 import { buildRecord } from "./record.js";
 import { sentRounds } from "./rounds.js";
@@ -190,7 +190,10 @@ function portNumber(value) {
 /** @param {string} planPath */
 function record(planPath) {
   const plan = readPlan(planPath);
-  const { rounds } = findStore(planPath, rootOf(planPath)).load();
+  const root = rootOf(planPath);
+  const state = findStore(planPath, root).load();
+  refuseOtherPlan(state, planPath, root);
+  const { rounds } = state;
   if (!sentRounds(rounds).length) {
     throw new Error("There is no record yet, because no results were sent. Run handcheck open with this plan first.");
   }

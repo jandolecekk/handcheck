@@ -1,7 +1,10 @@
+import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { gitRoot, isTracked } from "./git.js";
-import { planName } from "./plan.js";
+import { PlanError, planName } from "./plan.js";
 import { Store } from "./store.js";
+
+/** @import { State } from "./types.js" */
 
 /**
  * The folder that gets .handcheck. It follows from the plan alone, so it does not matter where the command runs:
@@ -33,4 +36,34 @@ export function findStore(planPath, root) {
     );
   }
   return new Store(root, name);
+}
+
+/**
+ * The plan file relative to the root, the way state.json names it.
+ * @param {string} planPath
+ * @param {string} root
+ */
+export function planKey(planPath, root) {
+  const real = path.join(realpathSync.native(path.dirname(planPath)), path.basename(planPath));
+  return path.relative(realpathSync.native(root), real).split(path.sep).join("/").normalize("NFC");
+}
+
+/**
+ * Two plans can end up with the same folder, and an OK for one must not count for the other.
+ * When the other file is gone, it was most likely renamed or moved, so its rounds go on here.
+ * @param {State} state
+ * @param {string} planPath
+ * @param {string} root
+ */
+export function refuseOtherPlan(state, planPath, root) {
+  if (!state.plan || state.plan === planKey(planPath, root)) return;
+  const other = statSync(path.join(root, state.plan), { throwIfNoEntry: false, bigint: true });
+  const mine = statSync(planPath, { bigint: true });
+  // The same file under another name: letter case or accents written another way.
+  if (!other || (other.ino === mine.ino && other.dev === mine.dev)) return;
+  const { name, ext } = path.parse(planPath);
+  throw new PlanError(
+    `The rounds in .handcheck/${planName(planPath)} belong to another plan, ${state.plan}. ` +
+      `Give this plan a file name of its own, for example ${name}-2${ext}.`,
+  );
 }

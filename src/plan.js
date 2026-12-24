@@ -167,12 +167,17 @@ export function readPlan(file) {
   throw new PlanError([`${file} has ${problems.length} problem(s):`, ...lines].join("\n"));
 }
 
+/** Windows keeps these for devices, with any ending. */
+const DEVICE = /^(?:con|prn|aux|nul|com[\d¹²³]|lpt[\d¹²³])(?:\.|$)/i;
+
 /**
  * The name of the plan's folder in .handcheck, made from its file name.
  * A leading dot must go: a plan called ".gitignore.json" would otherwise take the place of our own file.
  * @param {string} file
  */
 export function planName(file) {
-  const name = path.basename(file).replace(/\.json$/i, "");
-  return name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[.-]+|[.-]+$/g, "") || "plan";
+  // macOS may hand over "č" as two characters, and the same plan must not get two folders.
+  const base = path.basename(file).normalize("NFC").replace(/\.json$/i, "");
+  const name = base.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[.-]+|[.-]+$/g, "") || "plan";
+  return DEVICE.test(name) ? `plan-${name}` : name;
 }

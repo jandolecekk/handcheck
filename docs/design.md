@@ -97,11 +97,13 @@ Exit codes: `0` results were sent or there is nothing left to check, `1` somethi
 
 The state lives in `.handcheck/<name>/`, where `<name>` comes from the plan's file name. `.handcheck` is in the root of the git repository that holds the plan. Outside git it is the `.handcheck` folder the plan is in, or a new one next to the plan. The folder the command runs in does not matter. handcheck writes a `.gitignore` with `*` into both folders, so nothing gets committed by accident.
 
+Two plans with the same file name would share a folder. If the state belongs to another plan file that still exists, the command refuses and suggests another name (exit code 2). If that file is gone, the plan was renamed or moved and its rounds go on.
+
 Verdicts must be the person's own. If git tracks anything in `.handcheck/<name>/`, both `open` and `record` refuse to run, because the answers there came with the repository. This does not cover a project that was unpacked from an archive with a `.handcheck` folder in it.
 
 A repository can carry links. The folders above must be real folders, and the plan, the state, the lock and the screenshots must be plain files of a sane size (4 MB, 64 MB, 64 KB, 10 MB); otherwise nothing is opened and the command ends with an error.
 
-- `state.json`: `{ "version": 1, "rounds": [Round] }`, written to a temporary file and renamed.
+- `state.json`: `{ "version": 1, "plan": "<path from the root>", "rounds": [Round] }`, written to a temporary file and renamed.
 - `shots/`: screenshots, with names handcheck makes up.
 - `record.md`: rewritten after each round.
 - `lock.json`: the process that has the plan open and its address. A second `open` prints that address and exits with 1. A lock whose process is gone is ignored.

@@ -125,6 +125,10 @@ test("names the state folder after the plan file", () => {
     ".gitignore.json": "gitignore",
     "...json": "plan",
     "a b & c.json": "a-b-c",
+    ["čaj.json".normalize("NFD")]: "čaj".normalize("NFC"),
+    "con.json": "plan-con",
+    "LPT1.v2.json": "plan-LPT1.v2",
+    "console.json": "console",
     "notes.v2.json": "notes.v2",
   };
   for (const [file, name] of Object.entries(names)) assert.equal(planName(file), name);

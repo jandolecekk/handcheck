@@ -3,7 +3,7 @@ import { Check } from "./check.js";
 import { codeOf, writeWhole } from "./files.js";
 import { gitState } from "./git.js";
 import { acquireLock } from "./lock.js";
-import { findStore } from "./place.js";
+import { findStore, planKey, refuseOtherPlan } from "./place.js";
 import { buildRecord } from "./record.js";
 import { buildResults } from "./results.js";
 import { openRound } from "./rounds.js";
@@ -38,10 +38,12 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
   const lock = await acquireLock(store.lockPath);
   const stop = listenForStop();
   try {
-    const opened = openRound(plan, loadState(store).rounds, { ...gitState(root, planPath), now: new Date(), also, all });
+    const before = loadState(store);
+    refuseOtherPlan(before, planPath, root);
+    const opened = openRound(plan, before.rounds, { ...gitState(root, planPath), now: new Date(), also, all });
     const { rounds, round, dropped } = opened;
     /** @type {import("./types.js").State} */
-    const state = { version: 1, rounds };
+    const state = { version: 1, plan: planKey(planPath, root), rounds };
     store.save(state);
     if (dropped.length) say(`These steps changed or left the plan, so their unsent answers are gone: ${dropped.join(", ")}`);
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -352,4 +352,21 @@ test("the folder a command runs in does not matter", async (t) => {
   assert.ok(!existsSync(path.join(elsewhere, ".handcheck")));
   assert.equal((await run(elsewhere, "record", file)).code, 0);
   assert.equal((await run(path.join(app, "deep"), "record", "tea.json")).code, 0);
+});
+
+test("two plans with one name do not share rounds, a renamed plan keeps them", async (t) => {
+  const dir = newRepo({ "x/tea.json": JSON.stringify(plan(["a"])), "y/tea.json": JSON.stringify(plan(["a"])) });
+  const page = await openPage(t, dir, ["open", "x/tea.json", "--no-browser"]);
+  await page.mark("a", "ok");
+  await page.api("POST", "/send");
+  await page.ended;
+  for (const args of [["open", "y/tea.json", "--no-browser"], ["record", "y/tea.json"]]) {
+    const { code, stdout, stderr } = await run(dir, ...args);
+    assert.deepEqual([code, stdout], [2, ""]);
+    assert.match(stderr, /belong to another plan, x\/tea\.json\. .* for example tea-2\.json/);
+  }
+  rmSync(path.join(dir, "x", "tea.json"));
+  const moved = await run(dir, "open", "y/tea.json", "--no-browser");
+  assert.equal(JSON.parse(moved.stdout).done, true);
+  assert.equal(new Store(dir, "tea").load().plan, "y/tea.json");
 });

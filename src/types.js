@@ -31,7 +31,12 @@
  * @property {Record<string, Answer>} answers  Has no prototype, so a step may be called "constructor".
  */
 
-/** @typedef {{ version: 1, rounds: Round[] }} State */
+/**
+ * @typedef {object} State
+ * @property {1} version
+ * @property {string} [plan]  The plan file it belongs to, relative to the root and with forward slashes.
+ * @property {Round[]} rounds
+ */
 
 /**
  * @typedef {object} Results
