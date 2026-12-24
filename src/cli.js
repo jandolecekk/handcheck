@@ -1,11 +1,17 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitRoot } from "./git.js";
+import { openCheck } from "./open.js";
 import { PlanError, planName, readPlan } from "./plan.js";
 import { buildRecord } from "./record.js";
 import { sentRounds } from "./rounds.js";
 import { Store } from "./store.js";
+
+/** @import { Language } from "./types.js" */
+
+const WEB_DIR = fileURLToPath(new URL("../web", import.meta.url));
 
 const HELP = `handcheck: click through what your coding agent built and mark each step OK or Broken.
 
@@ -13,7 +19,14 @@ Usage
   handcheck open <plan.json>     Open the page and wait until the results are sent
   handcheck record <plan.json>   Print the record in Markdown
 
-Options
+Options of open
+  --also <id,id>   Add these steps to the round
+  --all            Put every step in the round
+  --lang en|cs     The language the page starts in
+  --port <n>       Use this port instead of any free one
+  --no-browser     Only print the address
+
+Other options
   --help, --version
 
 Exit codes
@@ -24,19 +37,38 @@ Exit codes
 `;
 
 const OPTIONS = /** @type {const} */ ({
+  also: { type: "string", multiple: true },
+  all: { type: "boolean" },
+  lang: { type: "string" },
+  port: { type: "string" },
+  "no-browser": { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
 });
 
+/** The options each command takes, next to --help and --version. @type {Map<string, string[]>} */
+const COMMANDS = new Map([
+  ["open", ["also", "all", "lang", "port", "no-browser"]],
+  ["record", []],
+]);
+
+/** @typedef {ReturnType<typeof parse>["values"]} Values */
+
 /** The command was not used right. */
 class UsageError extends Error {}
 
+const STOPPED = 130;
+
 const say = (/** @type {string} */ text) => void process.stderr.write(`${text}\n`);
 
-/** @param {string[]} argv @returns {Promise<number>} the exit code */
-export async function main(argv) {
+/**
+ * @param {string[]} argv
+ * @param {{ webDir?: string }} [parts]  Other parts of handcheck, so tests can put in their own.
+ * @returns {Promise<number>} the exit code
+ */
+export async function main(argv, { webDir = WEB_DIR } = {}) {
   try {
-    return await run(argv);
+    return await run(argv, webDir);
   } catch (error) {
     say(`handcheck: ${error instanceof Error ? error.message : error}`);
     if (error instanceof UsageError) say("Run handcheck --help to see how to use it.");
@@ -44,15 +76,21 @@ export async function main(argv) {
   }
 }
 
-/** @param {string[]} argv */
-async function run(argv) {
+/** @param {string[]} argv @param {string} webDir */
+async function run(argv, webDir) {
   const { values, positionals } = parse(argv);
   const [command, ...operands] = positionals;
   if (values.help) return print(HELP);
   if (values.version) return print(`${readVersion()}\n`);
 
+  if (!command) throw new UsageError("Say what to do, for example: handcheck open plan.json");
+  const allowed = COMMANDS.get(command);
+  if (!allowed) throw new UsageError(`There is no command "${command}".`);
+  const foreign = Object.keys(values).find((name) => !allowed.includes(name));
+  if (foreign) throw new UsageError(`handcheck ${command} has no option --${foreign}.`);
+
   if (command === "record") return record(onePlan(command, operands));
-  throw new UsageError(command ? `There is no command "${command}".` : "Say what to do, for example: handcheck open plan.json");
+  return open(onePlan(command, operands), defaultRoot(), values, webDir);
 }
 
 /** @param {string[]} args */
@@ -73,6 +111,44 @@ function onePlan(command, operands) {
 
 /** Where the state of a plan lives when nobody says otherwise. */
 const defaultRoot = () => gitRoot(process.cwd()) ?? process.cwd();
+
+/** @param {string} planPath @param {string} root @param {Values} values @param {string} webDir */
+async function open(planPath, root, values, webDir) {
+  const lang = language(values.lang);
+  const port = portNumber(values.port);
+  const plan = readPlan(planPath);
+  const also = (values.also ?? []).flatMap((list) => list.split(",")).map((id) => id.trim()).filter(Boolean);
+  const unknown = also.filter((id) => !plan.steps.some((step) => step.id === id));
+  if (unknown.length) throw new UsageError(`--also: the plan has no step called ${unknown.join(", ")}.`);
+
+  const outcome = await openCheck({
+    plan,
+    planPath,
+    root,
+    webDir,
+    language: lang ?? plan.language ?? "en",
+    also,
+    all: values.all ?? false,
+    port,
+    browser: !values["no-browser"],
+    say,
+  });
+  return outcome ? print(`${JSON.stringify(outcome, null, 2)}\n`) : STOPPED;
+}
+
+/** @param {string | undefined} value @returns {Language | undefined} */
+function language(value) {
+  if (value === undefined || value === "en" || value === "cs") return value;
+  throw new UsageError("--lang must be en or cs.");
+}
+
+/** @param {string | undefined} value */
+function portNumber(value) {
+  if (value === undefined) return undefined;
+  const port = /^\d+$/.test(value) ? Number(value) : 0;
+  if (port < 1 || port > 65535) throw new UsageError("--port must be a number from 1 to 65535.");
+  return port;
+}
 
 /** @param {string} planPath */
 function record(planPath) {

@@ -1,0 +1,129 @@
+import { openBrowser } from "./browser.js";
+import { Check } from "./check.js";
+import { codeOf, writeWhole } from "./files.js";
+import { gitState } from "./git.js";
+import { acquireLock } from "./lock.js";
+import { planName } from "./plan.js";
+import { buildRecord } from "./record.js";
+import { buildResults } from "./results.js";
+import { openRound } from "./rounds.js";
+import { startServer } from "./server.js";
+import { DamagedStateError, Store } from "./store.js";
+
+/** @import { Language, Plan, Results, Round } from "./types.js" */
+
+/** What `open` prints: the results with places on this computer. @typedef {Results & { record: string }} Outcome */
+
+const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
+
+/**
+ * Opens the page for one round and waits for the person.
+ * @param {object} options
+ * @param {Plan} options.plan
+ * @param {string} options.planPath
+ * @param {string} options.root  The folder that gets .handcheck.
+ * @param {string} options.webDir
+ * @param {Language} options.language
+ * @param {string[]} options.also
+ * @param {boolean} options.all
+ * @param {number} [options.port]
+ * @param {boolean} options.browser
+ * @param {(text: string) => void} options.say
+ * @returns {Promise<Outcome | null>}  null when the person stopped it
+ */
+export async function openCheck({ plan, planPath, root, webDir, language, also, all, port, browser, say }) {
+  const store = new Store(root, planName(planPath));
+  store.prepare();
+  const lock = await acquireLock(store.lockPath);
+  const stop = listenForStop();
+  try {
+    const opened = openRound(plan, loadState(store, say).rounds, { ...gitState(root, planPath), now: new Date(), also, all });
+    const { rounds, round, dropped } = opened;
+    /** @type {import("./types.js").State} */
+    const state = { version: 1, rounds };
+    store.save(state);
+    if (dropped.length) say(`These steps changed or left the plan, so their unsent answers are gone: ${dropped.join(", ")}`);
+
+    if (!round) {
+      const results = buildResults(plan, rounds);
+      say(nothingLeft(results));
+      return finish(store, plan, rounds, results, say);
+    }
+
+    const server = await startOn(port, { check: new Check({ plan, state, store, language }), webDir });
+    try {
+      lock.publish(server.url);
+      const left = round.steps.length;
+      say(`Round ${round.number}${opened.continued ? " continues" : ""}: ${left} ${left === 1 ? "step" : "steps"} to check.`);
+      say(`Open ${server.url}`);
+      say("Waiting for the results. Ctrl+C stops it and keeps the answers.");
+      if (browser) openBrowser(server.url, () => say("The browser did not open. Open the address above yourself."));
+
+      const results = await Promise.race([server.sent, stop.asked]);
+      if (results) return finish(store, plan, rounds, results, say);
+      say("Stopped. The answers are kept; run the same command to go on.");
+      return null;
+    } finally {
+      await server.close();
+    }
+  } finally {
+    lock.release();
+    stop.forget();
+  }
+}
+
+/** @param {Store} store @param {(text: string) => void} say */
+function loadState(store, say) {
+  try {
+    return store.load();
+  } catch (error) {
+    if (!(error instanceof DamagedStateError)) throw error;
+    say(`${error.message} It was moved to ${store.setAside()} and the rounds start again from 1.`);
+    return store.load();
+  }
+}
+
+/** @param {number | undefined} port @param {{ check: Check, webDir: string }} options */
+async function startOn(port, options) {
+  try {
+    return await startServer({ ...options, port });
+  } catch (error) {
+    if (codeOf(error) === "EADDRINUSE") throw new Error(`Port ${port} is taken. Pick another --port or leave it out.`);
+    if (codeOf(error) === "EACCES" && port) throw new Error(`Port ${port} is not allowed. Pick another --port or leave it out.`);
+    throw error;
+  }
+}
+
+/** @param {Results} results */
+function nothingLeft({ done, counts }) {
+  if (done) return "Nothing left to check: every step is OK.";
+  const skipped = counts.skipped === 1 ? "1 step stays skipped" : `${counts.skipped} steps stay skipped`;
+  return `Nothing left to check, but ${skipped}. Use --also <id,id> or --all to bring steps back.`;
+}
+
+/** @param {Store} store @param {Plan} plan @param {Round[]} rounds @param {Results} results @param {(text: string) => void} say @returns {Outcome} */
+function finish(store, plan, rounds, results, say) {
+  try {
+    writeWhole(store.recordPath, buildRecord(plan, rounds));
+  } catch (error) {
+    // The results are safe in the state, so this is no reason to hold them back.
+    say(`The record could not be written (${codeOf(error)}). Run handcheck record to print it.`);
+  }
+  const broken = results.broken.map((step) => ({ ...step, shots: step.shots.map((name) => store.shotPath(name)) }));
+  return { ...results, broken, record: store.recordPath };
+}
+
+/** Turns the first Ctrl+C into a tidy end. The second one works as usual, in case the tidy end hangs. */
+function listenForStop() {
+  /** @type {() => void} */
+  let stop = () => {};
+  /** @type {Promise<null>} */
+  const asked = new Promise((resolve) => (stop = () => resolve(null)));
+  for (const signal of STOP_SIGNALS) process.once(signal, stop);
+  return {
+    asked,
+    forget() {
+      for (const signal of STOP_SIGNALS) process.off(signal, stop);
+    },
+  };
+}

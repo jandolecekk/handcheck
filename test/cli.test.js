@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Store } from "../src/store.js";
+import { images } from "./helpers/images.js";
 import { plan, step } from "./helpers/plans.js";
 import { round } from "./helpers/rounds.js";
 import { tempDir } from "./helpers/temp.js";
+import { fakeWeb } from "./helpers/web.js";
+
+/** @import { TestContext } from "node:test" */
+/** @import { Plan } from "../src/types.js" */
 
 const BIN = fileURLToPath(new URL("../bin/handcheck.js", import.meta.url));
+
+/** The same command line with a made-up page. */
+const WITH_FAKE_WEB = fileURLToPath(new URL("./helpers/run-cli.js", import.meta.url));
 
 /**
  * Starts handcheck in its own process.
@@ -30,7 +38,7 @@ function start(cwd, args, { script = BIN, env = {} } = {}) {
 /** @param {string} cwd @param {string[]} args */
 const run = (cwd, ...args) => start(cwd, args).ended;
 
-/** A folder outside git with a plan in it. @param {import("node:test").TestContext} t @param {unknown} [content] */
+/** A folder outside git with a plan in it. @param {TestContext} t @param {unknown} [content] */
 function project(t, content = plan(["a", "b"])) {
   const dir = tempDir(t);
   writeFileSync(path.join(dir, "tea.json"), typeof content === "string" ? content : JSON.stringify(content));
@@ -56,6 +64,12 @@ test("wrong usage ends with 2 and says what to do", async (t) => {
     [["record"], /Give one plan file: handcheck record plan\.json/],
     [["record", "a.json", "b.json"], /Give one plan file/],
     [["record", "tea.json", "--ok"], /Unknown option '--ok'\.\n/],
+    [["record", "tea.json", "--all"], /handcheck record has no option --all/],
+    [["open"], /Give one plan file: handcheck open plan\.json/],
+    [["open", "tea.json", "--lang", "de"], /--lang must be en or cs/],
+    [["open", "tea.json", "--port", "80a"], /--port must be a number/],
+    [["open", "tea.json", "--port", "70000"], /--port must be a number/],
+    [["open", "tea.json", "--also", "a,__proto__"], /no step called __proto__/],
   ];
   for (const [args, message] of /** @type {[string[], RegExp][]} */ (cases)) {
     const { code, stdout, stderr } = await run(dir, ...args);
@@ -93,4 +107,160 @@ test("prints the record", async (t) => {
   assert.equal(damaged.code, 1);
   assert.match(damaged.stderr, /is damaged/);
   assert.equal(readFileSync(store.statePath, "utf8"), "{ half");
+});
+
+/**
+ * Runs `open` until the page is up.
+ * @param {TestContext} t
+ * @param {string} dir
+ * @param {string[]} args
+ */
+async function open(t, dir, ...args) {
+  const web = fakeWeb(tempDir(t));
+  const started = start(dir, ["open", "tea.json", "--no-browser", ...args], { script: WITH_FAKE_WEB, env: { FAKE_WEB: web } });
+  t.after(() => void started.child.kill("SIGKILL"));
+  const url = await waitForAddress(started);
+  const { origin, hash } = new URL(url);
+  /** @param {string} method @param {string} address @param {object | Buffer} [body] */
+  const api = async (method, address, body) => {
+    const headers = { "x-handcheck-key": hash.slice(1), ...(Buffer.isBuffer(body) ? {} : { "content-type": "application/json" }) };
+    const content = body === undefined ? undefined : Buffer.isBuffer(body) ? new Uint8Array(body) : JSON.stringify(body);
+    const response = await fetch(`${origin}/api${address}`, { method, headers, body: content });
+    return response.json();
+  };
+  return {
+    ...started,
+    url,
+    api,
+    mark: (/** @type {string} */ id, /** @type {string | null} */ verdict, note = "") => api("PUT", `/answers/${id}`, { verdict, note }),
+  };
+}
+
+/** @param {ReturnType<typeof start>} started @returns {Promise<string>} */
+function waitForAddress({ child, output, ended }) {
+  return new Promise((resolve, reject) => {
+    child.stderr.on("data", () => {
+      const url = output.stderr.match(/^Open (http\S+)$/m)?.[1];
+      if (url) resolve(url);
+    });
+    void ended.then(({ stderr }) => reject(new Error(`handcheck ended early: ${stderr}`)));
+  });
+}
+
+/** @param {string} dir @param {Plan} content */
+const rewrite = (dir, content) => writeFileSync(path.join(dir, "tea.json"), JSON.stringify(content));
+
+test("goes through two rounds until everything is OK", async (t) => {
+  const dir = project(t, plan(["a", "b", "c"], { language: "cs" }));
+  const first = await open(t, dir);
+  assert.equal((await first.api("GET", "/session")).language, "cs");
+  await first.mark("a", "ok", "Nice");
+  await first.mark("b", "broken", "No sound");
+  const { name } = await first.api("POST", "/answers/b/shots", images.png);
+  await first.mark("c", "skipped");
+  const { results } = await first.api("POST", "/send");
+  assert.deepEqual(results.broken[0].shots, [name], "the page gets names, not paths");
+
+  const one = await first.ended;
+  assert.equal(one.code, 0, one.stderr);
+  const printed = JSON.parse(one.stdout);
+  const store = new Store(dir, "tea");
+  assert.deepEqual(printed.broken, [
+    { id: "b", title: "Title of b", expect: "Expect b", note: "No sound", shots: [store.shotPath(name)] },
+  ]);
+  assert.deepEqual(readFileSync(printed.broken[0].shots[0]), images.png);
+  assert.deepEqual([printed.round, printed.done, printed.ok, printed.okNotes], [1, false, ["a"], [{ id: "a", note: "Nice" }]]);
+  assert.equal(printed.record, store.recordPath);
+  assert.match(readFileSync(printed.record, "utf8"), /## Round 1/);
+  assert.ok(!existsSync(store.lockPath));
+
+  rewrite(dir, plan(["a", step("b", { fix: "Turned it on" }), "c"]));
+  const second = await open(t, dir, "--also", "c", "--lang", "en");
+  const session = await second.api("GET", "/session");
+  assert.deepEqual(session.steps.map((/** @type {{ id: string }} */ { id }) => id), ["b", "c"]);
+  assert.deepEqual([session.language, session.round, session.previous.b.note], ["en", 2, "No sound"]);
+  await second.mark("b", "ok");
+  await second.mark("c", "ok");
+  await second.api("POST", "/send");
+  assert.equal(JSON.parse((await second.ended).stdout).done, true);
+
+  const third = await run(dir, "open", "tea.json", "--no-browser");
+  assert.equal(third.code, 0);
+  assert.match(third.stderr, /Nothing left to check: every step is OK/);
+  assert.deepEqual(JSON.parse(third.stdout).counts, { ok: 3, broken: 0, skipped: 0, unchecked: 0 });
+});
+
+test("stdout stays clean and the key stays out of the record and the state", async (t) => {
+  const dir = project(t);
+  const page = await open(t, dir);
+  assert.equal(page.output.stdout, "");
+  await page.mark("a", "ok");
+  await page.api("POST", "/send");
+  const { stdout } = await page.ended;
+  const store = new Store(dir, "tea");
+  const key = new URL(page.url).hash.slice(1);
+  for (const text of [stdout, readFileSync(store.statePath, "utf8"), readFileSync(store.recordPath, "utf8")]) {
+    assert.ok(!text.includes(key));
+  }
+});
+
+test("a second open prints the address of the first one", async (t) => {
+  const dir = project(t);
+  const page = await open(t, dir);
+  const second = await run(dir, "open", "tea.json", "--no-browser");
+  assert.deepEqual([second.code, second.stdout], [1, ""]);
+  assert.ok(second.stderr.includes(page.url));
+  await page.mark("a", "ok");
+  assert.equal(new Store(dir, "tea").load().rounds.length, 1);
+});
+
+test("goes on after its process was killed", async (t) => {
+  const dir = project(t);
+  const page = await open(t, dir);
+  await page.mark("a", "broken", "Half done");
+  page.child.kill("SIGKILL");
+  await page.ended;
+  const again = await open(t, dir);
+  assert.match(again.output.stderr, /Round 1 continues: 2 steps/);
+  assert.equal((await again.api("GET", "/session")).answers.a.note, "Half done");
+});
+
+test("Ctrl+C keeps the answers", { skip: process.platform === "win32" && "a signal just kills there" }, async (t) => {
+  const dir = project(t);
+  const page = await open(t, dir);
+  await page.mark("a", "ok", "Kept");
+  page.child.kill("SIGINT");
+  const { code, stdout, stderr } = await page.ended;
+  assert.deepEqual([code, stdout], [130, ""]);
+  assert.match(stderr, /The answers are kept/);
+  const store = new Store(dir, "tea");
+  assert.ok(!existsSync(store.lockPath));
+  assert.equal(store.load().rounds[0].answers.a.note, "Kept");
+
+  rewrite(dir, plan([step("a", { expect: "Something else" }), "b"]));
+  const again = await open(t, dir);
+  assert.match(again.output.stderr, /unsent answers are gone: a/);
+  assert.deepEqual((await again.api("GET", "/session")).answers, {});
+});
+
+test("moves a damaged state aside and says so", async (t) => {
+  const dir = project(t);
+  const store = new Store(dir, "tea");
+  store.prepare();
+  writeFileSync(store.statePath, "{ half");
+  const page = await open(t, dir);
+  const moved = page.output.stderr.match(/is damaged\. It was moved to (.+\.json) and/)?.[1];
+  assert.equal(readFileSync(String(moved), "utf8"), "{ half");
+});
+
+test("says when the port is taken", async (t) => {
+  const page = await open(t, project(t));
+  const { port } = new URL(page.url);
+  const web = fakeWeb(tempDir(t));
+  const other = await start(project(t), ["open", "tea.json", "--no-browser", "--port", port], {
+    script: WITH_FAKE_WEB,
+    env: { FAKE_WEB: web },
+  }).ended;
+  assert.equal(other.code, 1);
+  assert.match(other.stderr, new RegExp(`Port ${port} is taken`));
 });
