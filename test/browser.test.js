@@ -10,3 +10,8 @@ test("passes the address as one argument on every system", () => {
     assert.equal(args.at(-1), url);
   }
 });
+
+test("on Windows the program comes from the system folder", () => {
+  const [command] = browserCommand("http://127.0.0.1:4000/", "win32");
+  assert.match(command, /^[A-Z]:\\.+\\System32\\rundll32\.exe$/i);
+});

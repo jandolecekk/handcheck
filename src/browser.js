@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
 
 /**
  * The program that opens an address. None of them goes through a shell, so nothing in the address can run.
@@ -8,7 +9,10 @@ import { spawn } from "node:child_process";
  */
 export function browserCommand(url, platform) {
   if (platform === "darwin") return ["open", [url]];
-  if (platform === "win32") return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+  if (platform === "win32") {
+    const system = path.win32.join(process.env.SystemRoot || "C:\\Windows", "System32");
+    return [path.win32.join(system, "rundll32.exe"), [`${path.win32.join(system, "url.dll")},FileProtocolHandler`, url]];
+  }
   return ["xdg-open", [url]];
 }
 

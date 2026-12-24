@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitRoot } from "./git.js";
 import { openCheck } from "./open.js";
-import { PlanError, planName, readPlan } from "./plan.js";
+import { findStore } from "./place.js";
+import { PlanError, readPlan } from "./plan.js";
 import { buildRecord } from "./record.js";
 import { sentRounds } from "./rounds.js";
-import { Store } from "./store.js";
 import { safeJson, say } from "./terminal.js";
 
 /** @import { Language } from "./types.js" */
@@ -76,6 +76,8 @@ const STOPPED = 130;
  * @returns {Promise<number>} the exit code
  */
 export async function main(argv, { webDir = WEB_DIR, load = (file) => import(new URL(file, import.meta.url).href) } = {}) {
+  // Windows looks for a program in the current folder first, so a repository could bring its own git.exe.
+  process.env.NoDefaultCurrentDirectoryInExePath = "1";
   try {
     return await run(argv, webDir, load);
   } catch (error) {
@@ -189,7 +191,7 @@ function portNumber(value) {
 /** @param {string} planPath */
 function record(planPath) {
   const plan = readPlan(planPath);
-  const { rounds } = new Store(defaultRoot(), planName(planPath)).load();
+  const { rounds } = findStore(planPath, defaultRoot()).load();
   if (!sentRounds(rounds).length) {
     throw new Error("There is no record yet, because no results were sent. Run handcheck open with this plan first.");
   }

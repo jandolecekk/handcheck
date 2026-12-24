@@ -3,14 +3,15 @@ import { Check } from "./check.js";
 import { codeOf, writeWhole } from "./files.js";
 import { gitState } from "./git.js";
 import { acquireLock } from "./lock.js";
-import { planName } from "./plan.js";
+import { findStore } from "./place.js";
 import { buildRecord } from "./record.js";
 import { buildResults } from "./results.js";
 import { openRound } from "./rounds.js";
 import { startServer } from "./server.js";
-import { DamagedStateError, Store } from "./store.js";
+import { DamagedStateError } from "./store.js";
 import { say } from "./terminal.js";
 
+/** @import { Store } from "./store.js" */
 /** @import { Language, Plan, Results, Round } from "./types.js" */
 
 /** What `open` prints: the results with places on this computer. @typedef {Results & { record: string }} Outcome */
@@ -32,7 +33,7 @@ const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
  * @returns {Promise<Outcome | null>}  null when the person stopped it
  */
 export async function openCheck({ plan, planPath, root, webDir, language, also, all, port, browser }) {
-  const store = new Store(root, planName(planPath));
+  const store = findStore(planPath, root);
   store.prepare();
   const lock = await acquireLock(store.lockPath);
   const stop = listenForStop();

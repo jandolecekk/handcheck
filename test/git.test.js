@@ -1,17 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { gitRoot, gitState } from "../src/git.js";
+import { gitRoot, gitState, isTracked } from "../src/git.js";
+import { git, newRepo } from "./helpers/repo.js";
 import { tempDir } from "./helpers/temp.js";
-
-/** @param {string} cwd @param {string[]} args */
-const git = (cwd, ...args) =>
-  execFileSync("git", ["-c", "user.name=Tester", "-c", "user.email=tester@example.com", "-c", "commit.gpgsign=false", ...args], {
-    cwd,
-    stdio: "ignore",
-  });
 
 test("knows the commit and whether something is on top of it", () => {
   const root = tempDir();
@@ -41,4 +34,28 @@ test("works outside git", () => {
   writeFileSync(path.join(dir, "plan.json"), "{}");
   assert.equal(gitRoot(dir), null);
   assert.deepEqual(gitState(dir, path.join(dir, "plan.json")), { commit: null, dirty: false });
+});
+
+test("sees what git tracks in a folder or in its place", () => {
+  const root = newRepo({ ".Handcheck/Tea/state.json": "{}", ".handcheck/teapot.json": "{}", "links/x": "a file" });
+  assert.ok(isTracked(root, ".handcheck/tea"), "letter case does not matter");
+  assert.ok(isTracked(root, "links/x/more"), "a tracked link can stand for the whole folder");
+  assert.ok(!isTracked(root, ".handcheck/teapot"), "a plan may be in the repository");
+  assert.ok(!isTracked(tempDir(), ".handcheck/tea"));
+});
+
+test("runs no program from the settings of a repository", { skip: process.platform === "win32" && "needs sh" }, () => {
+  const root = newRepo();
+  const proof = path.join(root, "proof");
+  git(root, "config", "core.fsmonitor", `touch '${proof}'; false`);
+  gitState(root, path.join(root, "app.js"));
+  assert.ok(!existsSync(proof));
+});
+
+test("GIT_DIR from outside does not change the repository", (t) => {
+  const [one, other] = [newRepo(), newRepo()];
+  process.env.GIT_DIR = path.join(other, ".git");
+  t.after(() => delete process.env.GIT_DIR);
+  mkdirSync(path.join(one, "deep"));
+  assert.equal(gitRoot(path.join(one, "deep")), one);
 });

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Store } from "../src/store.js";
 import { images } from "./helpers/images.js";
 import { plan, step } from "./helpers/plans.js";
+import { newRepo } from "./helpers/repo.js";
 import { round } from "./helpers/rounds.js";
 import { tempDir } from "./helpers/temp.js";
 import { fakeWeb } from "./helpers/web.js";
@@ -326,4 +327,16 @@ test("installs the skill and says how it went", async () => {
   assert.deepEqual([refused.code, refused.stdout], [1, ""]);
   assert.match(refused.stderr, /Use --force to overwrite it/);
   assert.match((await install("refused", "--force")).stdout, /is updated/);
+});
+
+test("verdicts that came with a repository do not count", async () => {
+  const dir = newRepo({
+    ".handcheck/tea.json": JSON.stringify(plan(["a"])),
+    ".handcheck/tea/state.json": JSON.stringify({ version: 1, rounds: [round(1, ["a"], { a: "ok" })] }),
+  });
+  for (const command of ["open", "record"]) {
+    const { code, stdout, stderr } = await run(dir, command, ".handcheck/tea.json", ...(command === "open" ? ["--no-browser"] : []));
+    assert.deepEqual([code, stdout], [1, ""], command);
+    assert.match(stderr, /Git tracks files in \.handcheck\/tea,/);
+  }
 });

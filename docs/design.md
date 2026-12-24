@@ -97,6 +97,8 @@ Exit codes: `0` results were sent or there is nothing left to check, `1` somethi
 
 The state lives in `.handcheck/<name>/` in the root of the git repository (or in the current folder outside git), where `<name>` comes from the plan's file name. handcheck writes a `.gitignore` with `*` into both folders, so nothing gets committed by accident.
 
+Verdicts must be the person's own. If git tracks anything in `.handcheck/<name>/`, both `open` and `record` refuse to run, because the answers there came with the repository. This does not cover a project that was unpacked from an archive with a `.handcheck` folder in it.
+
 A repository can carry links. The folders above must be real folders, and the plan, the state, the lock and the screenshots must be plain files of a sane size (4 MB, 64 MB, 64 KB, 10 MB); otherwise nothing is opened and the command ends with an error.
 
 - `state.json`: `{ "version": 1, "rounds": [Round] }`, written to a temporary file and renamed.
