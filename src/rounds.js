@@ -45,3 +45,60 @@ export function dueSteps(plan, rounds, { also = [], all = false } = {}) {
     return asksForMore(last.step, step);
   });
 }
+
+/**
+ * @typedef {object} Opened
+ * @property {Round[]} rounds  All rounds, the open one last.
+ * @property {Round | null} round  The open round, or null when there is nothing to check.
+ * @property {boolean} continued
+ * @property {string[]} dropped  Steps whose unsent answer is gone, because the step changed or left the plan.
+ */
+
+/**
+ * Continues the unsent round or starts a new one. Changes nothing in what it is given.
+ * @param {Plan} plan
+ * @param {Round[]} rounds
+ * @param {{ now: Date, commit: string | null, dirty: boolean, also?: string[], all?: boolean }} options
+ * @returns {Opened}
+ */
+export function openRound(plan, rounds, { now, commit, dirty, also, all }) {
+  const last = rounds.at(-1);
+  const unsent = last && last.sentAt === null ? last : null;
+  const earlier = unsent ? rounds.slice(0, -1) : rounds;
+
+  const ids = new Set(dueSteps(plan, rounds, { also, all }).map((step) => step.id));
+  for (const step of unsent?.steps ?? []) ids.add(step.id);
+  const steps = plan.steps.filter((step) => ids.has(step.id));
+
+  /** @type {Round["answers"]} */
+  const answers = Object.create(null);
+  /** @type {string[]} */
+  const dropped = [];
+  for (const [id, answer] of Object.entries(unsent?.answers ?? {})) {
+    const before = unsent?.steps.find((step) => step.id === id);
+    const after = steps.find((step) => step.id === id);
+    if (before && after && sameText(before, after)) answers[id] = answer;
+    else dropped.push(id);
+  }
+
+  const continued = unsent !== null;
+  if (!steps.length) return { rounds: earlier, round: null, continued, dropped };
+
+  // Answers already given belong to the commit they were given on, so only an untouched round moves to a new one.
+  const place = unsent && Object.keys(answers).length ? { commit: unsent.commit, dirty: unsent.dirty } : { commit, dirty };
+  const round = {
+    number: unsent?.number ?? (last?.number ?? 0) + 1,
+    startedAt: unsent?.startedAt ?? now.toISOString(),
+    sentAt: null,
+    ...place,
+    steps,
+    answers,
+  };
+  return { rounds: [...earlier, round], round, continued, dropped };
+}
+
+/** @param {Step} a @param {Step} b */
+function sameText(a, b) {
+  const text = (/** @type {Step} */ step) => JSON.stringify(Object.entries(step).sort(([x], [y]) => (x < y ? -1 : 1)));
+  return text(a) === text(b);
+}

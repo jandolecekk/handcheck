@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dueSteps, lastSeen } from "../src/rounds.js";
+import { dueSteps, lastSeen, openRound } from "../src/rounds.js";
 import { plan, step } from "./helpers/plans.js";
 import { answer, round } from "./helpers/rounds.js";
 
@@ -68,4 +68,84 @@ test("an unsent round does not count yet", () => {
 
 test("a step called constructor is unchecked until someone checks it", () => {
   assert.deepEqual(due(plan(["constructor"]), [round(1, ["constructor"], {})]), ["constructor"]);
+});
+
+const place = { now: new Date("2026-02-01T08:00:00Z"), commit: "def456", dirty: true };
+
+test("opens round 1 with a copy of the steps", () => {
+  const { round: opened, rounds, continued } = openRound(plan(["a"]), [], place);
+  assert.equal(continued, false);
+  assert.deepEqual({ ...opened, answers: { ...opened?.answers } }, {
+    number: 1,
+    startedAt: "2026-02-01T08:00:00.000Z",
+    sentAt: null,
+    commit: "def456",
+    dirty: true,
+    steps: [step("a")],
+    answers: {},
+  });
+  assert.equal(rounds.length, 1);
+});
+
+test("a sent round is followed by the next one with only the due steps", () => {
+  const first = round(1, ["a", "b"], { a: "ok", b: "broken" });
+  const opened = openRound(plan(["a", step("b", { fix: "Saved first" })]), [first], place);
+  assert.equal(opened.round?.number, 2);
+  assert.deepEqual(opened.round?.steps, [step("b", { fix: "Saved first" })]);
+  assert.equal(opened.rounds[0], first);
+});
+
+test("there is no round when nothing is due", () => {
+  const rounds = [round(1, ["a", "b"], { a: "ok", b: "skipped" })];
+  assert.deepEqual(openRound(plan(["a", "b"]), rounds, place), { rounds, round: null, continued: false, dropped: [] });
+});
+
+test("an unsent round goes on with its answers and its commit", () => {
+  const unsent = round(1, ["a", "b"], { a: answer("ok", { note: "nice", shots: ["x.png"] }) }, { sentAt: null });
+  const opened = openRound(plan(["a", "b"]), [unsent], place);
+  assert.equal(opened.continued, true);
+  assert.deepEqual(opened.round, unsent);
+  assert.deepEqual(opened.dropped, []);
+});
+
+test("an unsent round without answers moves to the current commit", () => {
+  const { round: opened } = openRound(plan(["a"]), [round(1, ["a"], {}, { sentAt: null })], place);
+  assert.equal(opened?.commit, "def456");
+  assert.equal(opened?.dirty, true);
+  assert.equal(opened?.startedAt, "2026-01-01T10:00:00.000Z");
+});
+
+test("an unsent answer is dropped when any text of its step changed", () => {
+  const unsent = round(1, ["a", "b", "c"], { a: "ok", b: "ok", c: "ok" }, { sentAt: null });
+  const opened = openRound(plan([step("a", { expect: "Other" }), step("b", { before: "New" }), "c"]), [unsent], place);
+  assert.deepEqual(Object.keys(opened.round?.answers ?? {}), ["c"]);
+  assert.deepEqual(opened.dropped, ["a", "b"]);
+  assert.equal(opened.round?.steps[0].expect, "Other");
+  assert.equal(Object.keys(unsent.answers).length, 3, "the input stays as it was");
+});
+
+test("an unsent round takes in new steps and lets go of removed ones", () => {
+  const first = round(1, ["a", "b", "c"], { a: "broken", b: "broken", c: "ok" });
+  const unsent = round(2, ["a", "b"], { a: "ok", b: "ok" }, { sentAt: null });
+  const opened = openRound(plan(["new", "a", "c"]), [first, unsent], place);
+  assert.equal(opened.round?.number, 2);
+  assert.deepEqual(opened.round?.steps.map(({ id }) => id), ["new", "a"]);
+  assert.deepEqual(opened.dropped, ["b"]);
+});
+
+test("--also and --all add to an unsent round too", () => {
+  const first = round(1, ["a", "b", "c"], { a: "broken", b: "ok", c: "skipped" });
+  const rounds = [first, round(2, ["a"], { a: "ok" }, { sentAt: null })];
+  const ids = (/** @type {object} */ more) =>
+    openRound(plan(["a", "b", "c"]), rounds, { ...place, ...more }).round?.steps.map(({ id }) => id);
+  assert.deepEqual(ids({}), ["a"]);
+  assert.deepEqual(ids({ also: ["b"] }), ["a", "b"]);
+  assert.deepEqual(ids({ all: true }), ["a", "b", "c"]);
+});
+
+test("an unsent round disappears when its last step left the plan", () => {
+  const first = round(1, ["a", "b"], { a: "ok", b: "broken" });
+  const opened = openRound(plan(["a"]), [first, round(2, ["b"], {}, { sentAt: null })], place);
+  assert.equal(opened.round, null);
+  assert.deepEqual(opened.rounds, [first]);
 });
