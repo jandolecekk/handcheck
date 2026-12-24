@@ -15,7 +15,7 @@ Do not offer it when a test, a type check or a single command can settle the que
 
 ## The loop
 
-1. **Check it yourself first.** Run the project's own checks. Then go through the whole path you are about to describe and fix what you find. The person's time is for what you cannot judge.
+1. **Check it yourself first.** Run the project's own checks. Then go through the whole path you are about to describe and fix what you find.
 2. **Write the plan** to `.handcheck/<name>.json` in the root of the project. Keep the file name and the step ids for every round of one check. A different check needs a different name.
 3. **Start whatever the steps need**, such as the dev server, make sure each address answers, and keep it running until the check is over.
 4. **Run `handcheck open .handcheck/<name>.json` in the background**, without a time limit. It opens the page. Tell the person so in one sentence and wait: the command exits when they send the results. Do not poll, and do not stop it because it takes long.
@@ -33,9 +33,9 @@ Do not offer it when a test, a type check or a single command can settle the que
 - **Exit code 2:** the plan or the command is wrong. stderr lists every problem.
 - **Exit code 1:** something failed, and stderr says what. If the plan is already open, stderr has the address: give it to the person.
 - **Exit code 130:** the person stopped it. Their answers are kept. Ask before you open it again.
-- **You lost the output,** or the page was opened by another command: wait until the person says they sent the results, then run `handcheck record .handcheck/<name>.json --json`. It prints the last results that were sent and changes nothing. Do this before `open`, because `open` would start the next round.
+- **You lost the output,** or the page was opened by another command: wait until the person says they sent the results, then run `handcheck record .handcheck/<name>.json --json`. It prints the last results that were sent and changes nothing. If its `round` is older than the one you opened, the new one was not sent. Do this before `open`, which would start the next round.
 
-If a round was not sent, `open` continues it with the answers so far. `--also` and `--all` then clear the answers of the steps they name, so leave them out unless you want those steps checked anew.
+If a round was not sent, `open` continues it with the answers so far. `--also` and `--all` then clear the answers of the steps they name, so leave them out.
 
 ## Rules
 
@@ -46,6 +46,8 @@ If a round was not sent, `open` continues it with the answers so far. `--also` a
 - If a step leaves something behind, say in `cleanup` how to put it back.
 
 ## The plan
+
+A whole plan, with one good step:
 
 ```json
 {
@@ -74,21 +76,7 @@ Needed: `title`, `steps`, and in each step `id` (lowercase letters, digits and d
 - One step, one result the person can see. Two results are two steps. `do` is a list of single actions, at most 50.
 - `before` is what really happened before the change. If you do not know, leave it out.
 
-Good:
-
-```json
-{
-  "id": "empty-cart",
-  "title": "Empty the cart",
-  "url": "http://localhost:3000/cart",
-  "do": ["Press \"Remove\" next to the blue mug"],
-  "before": "The mug stayed in the list until you reloaded the page",
-  "expect": "\"Your cart is empty\" appears in place of the mug",
-  "cleanup": "Add the blue mug again from http://localhost:3000/mugs"
-}
-```
-
-Bad, because nobody can tell what to press or what counts as working:
+A bad step, because nobody can tell what to press or what counts as working:
 
 ```json
 { "id": "cart", "title": "Cart", "do": "Test the cart", "expect": "Check that it works" }

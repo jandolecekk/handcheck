@@ -16,9 +16,8 @@ test("the skill has a name and a description that fits the limit", () => {
 
 test("the plans in the skill are valid", () => {
   const blocks = [...skill.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1]));
-  assert.equal(blocks.length, 3);
-  const [plan, good, bad] = blocks;
+  assert.equal(blocks.length, 2);
+  const [plan, bad] = blocks;
   assertPlan(plan);
-  assertPlan({ title: "Good step", steps: [good] });
   assertPlan({ title: "Bad step", steps: [bad] });
 });
