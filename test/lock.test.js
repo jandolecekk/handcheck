@@ -4,10 +4,12 @@ import { existsSync, readFileSync, readdirSync, symlinkSync, writeFileSync } fro
 import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
-import { LockedError, acquireLock } from "../src/lock.js";
+import { LockedError, acquireLock, takeAway } from "../src/lock.js";
 import { tempDir } from "./helpers/temp.js";
 
 const lockFile = () => path.join(tempDir(), "lock.json");
+
+/** @import { TestContext } from "node:test" */
 
 /** @param {string} file @param {object} [more] */
 const writeLock = (file, more) =>
@@ -16,14 +18,19 @@ const writeLock = (file, more) =>
     JSON.stringify({ pid: process.pid, token: "other", url: null, startedAt: new Date().toISOString(), ...more }),
   );
 
-/** A server that accepts one key. @param {import("node:test").TestContext} t @param {number} status */
-async function serve(t, status) {
+const SESSION = JSON.stringify({ round: 1, steps: [] });
+
+/** A server that accepts one key. Without a body it never answers. @param {TestContext} t @param {string} [body] */
+async function serve(t, body) {
   const server = http.createServer((request, response) => {
-    response.statusCode = request.headers["x-handcheck-key"] === "key" ? status : 403;
-    response.end();
+    response.statusCode = request.headers["x-handcheck-key"] === "key" ? 200 : 403;
+    if (body !== undefined) response.end(body);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(null)));
-  t.after(() => server.close());
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
   const address = /** @type {import("node:net").AddressInfo} */ (server.address());
   return `http://127.0.0.1:${address.port}/#key`;
 }
@@ -33,7 +40,7 @@ const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid;
 
 test("one process gets the lock, the other one its address", async (t) => {
   const file = lockFile();
-  const url = await serve(t, 200);
+  const url = await serve(t, SESSION);
   const lock = await acquireLock(file);
   lock.publish(url);
   await assert.rejects(acquireLock(file), (error) => error instanceof LockedError && error.url === url);
@@ -52,7 +59,7 @@ test("of many at once exactly one wins", async () => {
 
 test("waits for the address of a process that is starting", async (t) => {
   const file = lockFile();
-  const url = await serve(t, 200);
+  const url = await serve(t, SESSION);
   const first = await acquireLock(file);
   const second = acquireLock(file);
   setTimeout(() => first.publish(url), 100);
@@ -69,8 +76,44 @@ test("ignores a lock whose process is gone", async () => {
 
 test("ignores a lock whose process number now belongs to something else", async (t) => {
   const file = lockFile();
-  writeLock(file, { url: await serve(t, 404) });
+  for (const body of ["<h1>Some other app</h1>", "{}", "null"]) {
+    writeLock(file, { url: await serve(t, body) });
+    (await acquireLock(file)).release();
+  }
+  const { origin } = new URL(await serve(t, SESSION));
+  writeLock(file, { url: `${origin}/#another-key` });
   (await acquireLock(file)).release();
+});
+
+test("leaves a busy process alone, but does not send anybody to its page", async (t) => {
+  const file = lockFile();
+  writeLock(file, { url: await serve(t) });
+  await assert.rejects(
+    acquireLock(file),
+    (error) => error instanceof LockedError && error.url === null && /Process \d+ .* does not answer/.test(error.message),
+  );
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).token, "other");
+});
+
+test("does not wait for a process that should have started long ago or will in the future", async () => {
+  const file = lockFile();
+  for (const startedAt of ["2020-01-01T00:00:00Z", "2099-01-01T00:00:00Z"]) {
+    writeLock(file, { startedAt });
+    const started = Date.now();
+    (await acquireLock(file)).release();
+    assert.ok(Date.now() - started < 1000);
+  }
+});
+
+test("gives back a lock that somebody made in the meantime", () => {
+  const file = lockFile();
+  const stale = { pid: 1, token: "stale", url: null, startedAt: new Date().toISOString() };
+  writeLock(file, { token: "newer" });
+  takeAway(file, stale);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).token, "newer");
+  writeLock(file, stale);
+  takeAway(file, stale);
+  assert.deepEqual(readdirSync(path.dirname(file)), []);
 });
 
 test("ignores a lock that makes no sense", async () => {
