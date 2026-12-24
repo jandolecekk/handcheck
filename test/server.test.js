@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { test } from "node:test";
 import { Check } from "../src/check.js";
-import { startServer } from "../src/server.js";
+import { PAGE_FILES, startServer } from "../src/server.js";
 import { Store } from "../src/store.js";
 import { images } from "./helpers/images.js";
 import { plan } from "./helpers/plans.js";
@@ -56,6 +56,7 @@ test("serves the page and its fonts", async (t) => {
     "/": ["text/html; charset=utf-8", "this is index.html"],
     "/?from=somewhere": ["text/html; charset=utf-8", "this is index.html"],
     "/app.js": ["text/javascript; charset=utf-8", "this is app.js"],
+    "/ticket.js": ["text/javascript; charset=utf-8", "this is ticket.js"],
     "/style.css": ["text/css; charset=utf-8", "this is style.css"],
     "/favicon.svg": ["image/svg+xml", "this is favicon.svg"],
     "/fonts/text.woff2": ["font/woff2", "this is a font"],
@@ -65,6 +66,13 @@ test("serves the page and its fonts", async (t) => {
     assert.deepEqual([answer.status, answer.headers["content-type"], String(answer.body)], [200, type, body], path);
   }
   assert.equal((await ask(origin, { method: "HEAD" })).status, 200);
+});
+
+const WEB = new URL("../web/", import.meta.url);
+
+test("the list has every file of the page", { skip: !existsSync(new URL("index.html", WEB)) && "the page is not here" }, () => {
+  const files = readdirSync(WEB, { withFileTypes: true }).filter((entry) => entry.isFile());
+  assert.deepEqual(files.map(({ name }) => name).sort(), [...PAGE_FILES].sort());
 });
 
 test("serves nothing outside the list", async (t) => {
@@ -90,6 +98,7 @@ test("every response has the security headers", async (t) => {
   for (const path of ["/", "/nothing", "/api/session"]) {
     const { headers } = await ask(origin, { path });
     assert.match(String(headers["content-security-policy"]), /^default-src 'none'; script-src 'self';.*frame-ancestors 'none'$/);
+    assert.equal(headers["cross-origin-resource-policy"], "same-origin");
     assert.equal(headers["x-content-type-options"], "nosniff");
     assert.equal(headers["referrer-policy"], "no-referrer");
     assert.equal(headers["cache-control"], "no-store");

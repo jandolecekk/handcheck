@@ -25,26 +25,46 @@ const HEADERS = {
   "Content-Security-Policy":
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; " +
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "Cross-Origin-Resource-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Cache-Control": "no-store",
 };
 
-/** The page's files and their types. A request can only pick from these. */
-const PAGE_FILES = [
-  ["/", "index.html", "text/html; charset=utf-8"],
-  ["/style.css", "style.css", "text/css; charset=utf-8"],
-  ["/app.js", "app.js", "text/javascript; charset=utf-8"],
-  ["/i18n.js", "i18n.js", "text/javascript; charset=utf-8"],
-  ["/favicon.svg", "favicon.svg", "image/svg+xml"],
+/** The page's files. A request can only pick from these. */
+export const PAGE_FILES = [
+  "index.html",
+  "style.css",
+  "favicon.svg",
+  "app.js",
+  "answers.js",
+  "client.js",
+  "dom.js",
+  "finish.js",
+  "i18n.js",
+  "paper.js",
+  "shots.js",
+  "step.js",
+  "ticket.js",
 ];
+
+/** @type {Record<string, string>} */
+const FILE_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".svg": "image/svg+xml",
+};
 
 /** @typedef {{ type: string, body: Buffer }} File */
 
 /** Reads the whole page into memory, so no request ever turns into a path. @param {string} webDir @returns {Map<string, File>} */
 function loadPage(webDir) {
   const files = new Map();
-  for (const [address, name, type] of PAGE_FILES) files.set(address, { type, body: readFileSync(path.join(webDir, name)) });
+  for (const name of PAGE_FILES) {
+    const file = { type: FILE_TYPES[path.extname(name)], body: readFileSync(path.join(webDir, name)) };
+    files.set(name === "index.html" ? "/" : `/${name}`, file);
+  }
   for (const name of listFonts(path.join(webDir, "fonts"))) {
     files.set(`/fonts/${name}`, { type: "font/woff2", body: readFileSync(path.join(webDir, "fonts", name)) });
   }

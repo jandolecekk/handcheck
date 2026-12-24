@@ -114,10 +114,10 @@ What `open` does:
 
 Node's own `http`, on 127.0.0.1 only.
 
-- A random key goes into the address after `#`, so it never reaches a log or another site. Every `/api` request must carry it in the `x-handcheck-key` header; it is compared in constant time.
+- A random key goes into the address after `#`, so it never reaches a log or another site. While the browser is being opened, other programs of the same user can see the address in the list of processes; they could read the files too. Every `/api` request must carry it in the `x-handcheck-key` header; it is compared in constant time.
 - Requests with a `Host` other than `127.0.0.1:<port>` or `localhost:<port>` are refused, and so is a foreign `Origin`.
 - Static files come from a fixed list, not from a path in the request.
-- Every response has `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- Every response has `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `Cross-Origin-Resource-Policy: same-origin`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 - Screenshots: PNG, JPEG, WebP or GIF, recognised by their first bytes, at most 10 MB each and 10 per step. JSON bodies at most 64 KB. Notes at most 5000 characters.
 
 | Request | Body | Answer |
@@ -137,7 +137,7 @@ An error is `{ "error": "<sentence>" }` with a fitting status: 400, 403, 404, 40
 
 ## The page
 
-Plain HTML, CSS and JavaScript modules in `web/`, with fonts in the repo, so it works offline. The files are `index.html`, `style.css`, `app.js`, `i18n.js`, `favicon.svg` and `fonts/*.woff2`; the server serves the fonts folder by listing it at start.
+Plain HTML, CSS and JavaScript modules in `web/`, with fonts in the repo, so it works offline. The files are `index.html`, `style.css`, `app.js`, `answers.js`, `client.js`, `dom.js`, `finish.js`, `i18n.js`, `paper.js`, `shots.js`, `step.js`, `ticket.js`, `favicon.svg` and `fonts/*.woff2`; the server serves the fonts folder by listing it at start.
 
 **The idea is a paper ticket and a hand punch.** Each step is a stub on a perforated ticket. A verdict punches a hole through it, and you see the desk underneath. The three verdicts have three hole shapes, the way conductors each had their own punch, so colour is never the only difference: a circle for OK, a cross for Broken, a slot for Skipped. The ticket is the one bold thing; everything around it is quiet.
 
