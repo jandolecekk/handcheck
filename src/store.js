@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codeOf, writeWhole } from "./files.js";
 
@@ -55,6 +55,19 @@ export class Store {
   /** @param {State} state */
   save(state) {
     writeWhole(this.statePath, `${JSON.stringify(state, null, 2)}\n`);
+  }
+
+  /**
+   * Moves a damaged state out of the way, so a new one can start and nothing is lost.
+   * The record goes with it: it is the readable copy of the same rounds and the next round would rewrite it.
+   * @returns {string} where the state is now
+   */
+  setAside() {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const target = path.join(this.dir, `state.damaged-${stamp}.json`);
+    renameSync(this.statePath, target);
+    if (existsSync(this.recordPath)) renameSync(this.recordPath, path.join(this.dir, `record.${stamp}.md`));
+    return target;
   }
 
   /** @param {string} name */

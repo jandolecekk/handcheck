@@ -56,6 +56,18 @@ test("recognises a damaged state and leaves it where it is", (t) => {
   }
 });
 
+test("moves a damaged state aside together with its record", (t) => {
+  const store = newStore(t);
+  writeFileSync(store.statePath, "{ half");
+  writeFileSync(store.recordPath, "# Old record");
+  const target = store.setAside();
+  assert.equal(readFileSync(target, "utf8"), "{ half");
+  assert.deepEqual(store.load(), { version: 1, rounds: [] });
+  const record = readdirSync(store.dir).find((name) => /^record\..+\.md$/.test(name));
+  assert.equal(readFileSync(path.join(store.dir, String(record)), "utf8"), "# Old record");
+  assert.ok(!existsSync(store.recordPath));
+});
+
 test("does not touch a state from a newer version", (t) => {
   const store = newStore(t);
   writeFileSync(store.statePath, '{ "version": 2 }');
