@@ -1,0 +1,161 @@
+# Design
+
+This is the contract between the parts of handcheck. If code and this page disagree, one of them is a bug.
+
+## The loop
+
+1. The agent writes a plan (a JSON file with steps) and runs `handcheck open plan.json` in the background.
+2. A page opens in the browser. For each step the person sees where to go, what to do, what happened before and what should happen now.
+3. The person marks each step **OK**, **Broken** or **Skipped**, adds a note or pastes a screenshot, and sends the results.
+4. The command prints the results and exits, which wakes the agent. It fixes what is broken and updates the plan.
+5. The agent runs the same command again. The new round holds the steps that did not pass and those the fix may have touched.
+6. After each round there is a record in Markdown: what passed, in which round and on which commit.
+
+## Why not only a list in the chat
+
+A skill such as [qa-hitl](https://github.com/solo-ist/prose/blob/HEAD/.claude/skills/qa-hitl/SKILL.md) already runs this loop inside the chat, [human-in-the-loop](https://github.com/tzafrir/human-in-the-loop) gives a person tasks from Claude Code, and [Agentation](https://github.com/benjitaylor/agentation) sends notes on page elements to an agent. handcheck is worth having only if it is more comfortable than the chat: one step at a time, before and now next to each other, one key per verdict, screenshots by paste, and a record that stays.
+
+## The plan
+
+```json
+{
+  "title": "Language menu",
+  "summary": "The menu now switches the whole app at once.",
+  "language": "en",
+  "steps": [
+    {
+      "id": "switch-language",
+      "title": "Switch the language",
+      "where": "Settings, General",
+      "url": "http://localhost:3000/settings",
+      "beforeUrl": "https://example.com/settings",
+      "do": ["Open the language menu", "Pick German"],
+      "before": "The menu closed and nothing changed",
+      "expect": "The whole page is in German right away",
+      "cleanup": "Switch back to English",
+      "fix": "The menu now saves the choice before it closes"
+    }
+  ]
+}
+```
+
+| Field | Needed | Meaning |
+|---|---|---|
+| `title` | yes | What is being checked |
+| `summary` | no | One or two sentences on what changed |
+| `language` | no | `en` or `cs`, the language the page starts in. The `--lang` option wins; the default is `en` |
+| `steps` | yes | 1 to 100 steps |
+| `id` | yes | Lowercase letters, digits and dashes, at most 64 characters, unique. Stays the same between rounds |
+| `title` (step) | yes | The step in a few words |
+| `where` | no | The screen or place in the app |
+| `url`, `beforeUrl` | no | The new version and the old one. `http` or `https` only |
+| `do` | yes | A string or a list of strings: the actions, in order |
+| `before` | no | What happened before the change |
+| `expect` | yes | What the person should see now |
+| `cleanup` | no | How to put things back |
+| `fix` | no | From round 2 on: what the agent changed since the last round |
+
+Validation reports every problem at once, each with its path (`steps[2].expect: missing`). An unknown field is an error, so a typo does not pass silently. Text fields are at most 2000 characters.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `handcheck open <plan.json>` | Opens the page and waits until the results are sent |
+| `handcheck record <plan.json>` | Prints the record in Markdown |
+| `handcheck demo` | Opens a made-up plan, together with a small made-up app to click through |
+| `handcheck install-skill` | Copies the Claude Code skill to `~/.claude/skills/handcheck`. Refuses to overwrite a changed copy without `--force` |
+| `handcheck --help`, `--version` | |
+
+Options of `open`: `--also <id,id>` adds steps to a new round, `--all` puts every step in it, `--lang en|cs`, `--port <n>` (default: any free port), `--no-browser`.
+
+No command sets a verdict. That is on purpose.
+
+Exit codes: `0` results were sent or there is nothing left to check, `1` something failed, `2` wrong usage or an invalid plan, `130` stopped by Ctrl+C (answers are kept).
+
+`open` writes only the results to stdout, as JSON. Everything else, including the address of the page, goes to stderr.
+
+```json
+{
+  "title": "Language menu",
+  "round": 1,
+  "done": false,
+  "counts": { "ok": 3, "broken": 1, "skipped": 1, "unchecked": 0 },
+  "broken": [
+    { "id": "switch-language", "title": "Switch the language", "expect": "…", "note": "The footer stayed in English", "shots": ["/absolute/path/shot.png"] }
+  ],
+  "skipped": [{ "id": "…", "title": "…", "note": "" }],
+  "unchecked": [],
+  "ok": ["…"],
+  "record": "/absolute/path/record.md"
+}
+```
+
+`counts`, `broken`, `skipped`, `unchecked` and `ok` describe the latest verdict of **every** step of the plan, not only of this round. `done` is true when every step is OK. An OK note is kept in the record; `ok` in the output is a list of ids, plus `okNotes: [{ id, note }]` when there are any.
+
+## Rounds
+
+The state lives in `.handcheck/<name>/` in the root of the git repository (or in the current folder outside git), where `<name>` comes from the plan's file name. handcheck writes `.handcheck/.gitignore` with `*`, so nothing gets committed by accident.
+
+- `state.json`: `{ "version": 1, "rounds": [Round] }`, written to a temporary file and renamed.
+- `shots/`: screenshots, with names handcheck makes up.
+- `record.md`: rewritten after each round.
+- `lock.json`: the process that has the plan open and its address. A second `open` prints that address and exits with 1. A lock whose process is gone is ignored.
+
+A round is `{ "number", "startedAt", "sentAt": string | null, "commit": string | null, "dirty": boolean, "steps": [Step], "answers": { [id]: Answer } }`. An answer is `{ "verdict": "ok" | "broken" | "skipped" | null, "note": string, "shots": [name], "at": ISO time }`. The steps are a copy, so the record shows what the person really saw.
+
+What `open` does:
+
+- **The last round was not sent:** it continues. If a step's text changed meanwhile, its answer is dropped, because it was given to a different text.
+- **The last round was sent:** a new round starts with the steps whose latest verdict is broken or missing, steps that are new, steps whose `where`, `url`, `do` or `expect` changed since they were marked, and those from `--also`. Skipped steps come back only with `--also` or `--all`.
+- **Nothing to check:** it says so on stderr, prints the results and exits with 0.
+
+## Server
+
+Node's own `http`, on 127.0.0.1 only.
+
+- A random key goes into the address after `#`, so it never reaches a log or another site. Every `/api` request must carry it in the `x-handcheck-key` header; it is compared in constant time.
+- Requests with a `Host` other than `127.0.0.1:<port>` or `localhost:<port>` are refused, and so is a foreign `Origin`.
+- Static files come from a fixed list, not from a path in the request.
+- Every response has `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- Screenshots: PNG, JPEG, WebP or GIF, recognised by their first bytes, at most 10 MB each and 10 per step. JSON bodies at most 64 KB. Notes at most 5000 characters.
+
+| Request | Body | Answer |
+|---|---|---|
+| `GET /api/session` | | `Session` |
+| `PUT /api/answers/:id` | `{ "verdict", "note" }` | `{ "answer": Answer }` |
+| `POST /api/answers/:id/shots` | the image itself | `{ "answer": Answer, "name": "…" }` |
+| `GET /api/shots/:name` | | the image |
+| `DELETE /api/answers/:id/shots/:name` | | `{ "answer": Answer }` |
+| `POST /api/send` | | `{ "results": Results }`, then the server closes |
+
+`Session` is `{ "title", "summary", "language", "round", "commit", "dirty", "steps": [Step], "answers": { [id]: Answer }, "previous": { [id]: { "round", "verdict", "note", "shots" } }, "passed": [{ "id", "title", "round" }] }`. `previous` holds the last sent answer to each step of this round. `passed` lists the steps that are OK from earlier rounds and are not in this one. In a `Session`, `do` is always a list and missing optional fields are left out.
+
+`Results` is what `open` prints, without `record` and with `shots` as names, because the page needs no paths.
+
+An error is `{ "error": "<sentence>" }` with a fitting status: 400, 403, 404, 409 (already sent), 413, 415. Sending with no verdict at all is a 400. Sending with some steps unchecked is allowed; they come back in the next round.
+
+## The page
+
+Plain HTML, CSS and JavaScript modules in `web/`, with fonts in the repo, so it works offline. The files are `index.html`, `style.css`, `app.js`, `i18n.js`, `favicon.svg` and `fonts/*.woff2`; the server serves the fonts folder by listing it at start.
+
+**The idea is a paper ticket and a hand punch.** Each step is a stub on a perforated ticket. A verdict punches a hole through it, and you see the desk underneath. The three verdicts have three hole shapes, the way conductors each had their own punch, so colour is never the only difference: a circle for OK, a cross for Broken, a slot for Skipped. The ticket is the one bold thing; everything around it is quiet.
+
+| Name | Light | Dark | Use |
+|---|---|---|---|
+| desk | `#C6D6E6` | `#101D33` | page background, visible through the holes |
+| sheet | `#FFFFFF` | `#1B2D4B` | the current step |
+| ticket | `#FFD65C` | `#E8BC3F` | the ticket |
+| ink | `#14233B` | `#E9F0F8` | text |
+| ok | `#0A7347` | `#5FD39B` | OK |
+| broken | `#BF2F1D` | `#FF9280` | Broken |
+
+Type: Barlow Condensed for the ticket and headings, Barlow for text. One family in two widths, drawn from signs and plates.
+
+Layout: the ticket stands on the left with step titles, the current step is on the right, left-aligned. On a narrow screen the ticket lies on top as a strip of numbers.
+
+Keys: `1` OK, `2` Broken, `3` Skip, arrows or `J`/`K` to move, `N` for the note, `?` for help. Keys do nothing while typing in a field. Pasting an image anywhere adds it to the current step.
+
+## Later, maybe
+
+An MCP server, other agents' skills, sharing a check with a colleague, video.
