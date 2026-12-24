@@ -1,0 +1,19 @@
+{
+  "title": "Language menu",
+  "summary": "The menu now switches the whole app at once.",
+  "language": "en",
+  "steps": [
+    {
+      "id": "switch-language",
+      "title": "Switch the language",
+      "where": "Settings, General",
+      "url": "http://localhost:3000/settings",
+      "beforeUrl": "https://example.com/settings",
+      "do": ["Open the language menu", "Pick German"],
+      "before": "The menu closed and nothing changed",
+      "expect": "The whole page is in German right away",
+      "cleanup": "Switch back to English",
+      "fix": "The menu now saves the choice before it closes"
+    }
+  ]
+}
