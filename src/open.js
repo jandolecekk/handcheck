@@ -1,10 +1,11 @@
+import path from "node:path";
 import { openBrowser } from "./browser.js";
 import { Check } from "./check.js";
 import { codeOf, writeWhole } from "./files.js";
 import { versionReader } from "./git.js";
-import { acquireLock } from "./lock.js";
+import { acquireLock, LockedError } from "./lock.js";
 import { findStore, planKey, refuseOtherPlan } from "./place.js";
-import { buildRecord } from "./record.js";
+import { buildRecord, minute } from "./record.js";
 import { buildResults, withShotPaths } from "./results.js";
 import { openRound } from "./rounds.js";
 import { startServer } from "./server.js";
@@ -14,7 +15,19 @@ import { say } from "./terminal.js";
 /** @import { Store } from "./store.js" */
 /** @import { Answer, Language, Plan, Results, Round } from "./types.js" */
 
-/** What `open` prints: the results with places on this computer. @typedef {Results & { record: string }} Outcome */
+/** What the commands print: the results with places on this computer. @typedef {Results & { record: string }} Outcome */
+
+/** @param {Store} store @param {Results} results @returns {Outcome} */
+export const withPlaces = (store, results) => ({
+  ...withShotPaths(results, (name) => store.shotPath(name)),
+  record: store.recordPath,
+});
+
+/** The command that shows the last results again. @param {string} planPath */
+const showAgain = (planPath) => {
+  const file = path.relative(process.cwd(), planPath);
+  return `handcheck record ${/^[\w./\\-]+$/.test(file) ? file : JSON.stringify(file)} --json`;
+};
 
 const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
 
@@ -35,7 +48,12 @@ const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
 export async function openCheck({ plan, planPath, root, webDir, language, also, all, port, browser }) {
   const store = findStore(planPath, root);
   store.prepare();
-  const lock = await acquireLock(store.lockPath);
+  const lock = await acquireLock(store.lockPath).catch((error) => {
+    if (error instanceof LockedError && error.url) {
+      error.message += `\nWhen the results have been sent there, ${showAgain(planPath)} prints them.`;
+    }
+    throw error;
+  });
   const stop = listenForStop();
   try {
     const before = loadState(store);
@@ -57,6 +75,9 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
       say(nothingLeft(results));
       return finish(store, plan, rounds, results);
     }
+
+    const sent = opened.continued ? null : rounds.at(-2);
+    if (sent?.sentAt) say(`Round ${sent.number} was sent on ${minute(sent.sentAt)}. ${showAgain(planPath)} prints its results.`);
 
     const server = await startOn(port, { check: new Check({ plan, state, store, language, version }), webDir });
     try {
@@ -124,7 +145,7 @@ function finish(store, plan, rounds, results) {
     // The results are safe in the state, so this is no reason to hold them back.
     say(`The record could not be written (${codeOf(error)}). Run handcheck record to print it.`);
   }
-  return { ...withShotPaths(results, (name) => store.shotPath(name)), record: store.recordPath };
+  return withPlaces(store, results);
 }
 
 /** Turns the first Ctrl+C into a tidy end. The second one works as usual, in case the tidy end hangs. */

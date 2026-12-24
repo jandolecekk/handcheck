@@ -191,6 +191,13 @@ test("goes through two rounds until everything is OK", async (t) => {
 
   rewrite(dir, plan(["a", step("b", { fix: "Turned it on" }), "c"]));
   const second = await open(t, dir, "--also", "c", "--lang", "en");
+  assert.match(second.output.stderr, /^Round 1 was sent on [\d-]+ [\d:]+ UTC\. handcheck record tea\.json --json prints its results\.$/m);
+  const before = readFileSync(store.statePath, "utf8");
+  const shown = await run(dir, "record", "tea.json", "--json");
+  assert.deepEqual([shown.code, shown.stderr], [0, ""]);
+  assert.deepEqual(JSON.parse(shown.stdout).broken, printed.broken);
+  assert.equal(JSON.parse(shown.stdout).record, store.recordPath);
+  assert.equal(readFileSync(store.statePath, "utf8"), before, "it only reads");
   const session = await second.api("GET", "/session");
   assert.deepEqual(session.steps.map((/** @type {{ id: string }} */ { id }) => id), ["b", "c"]);
   assert.deepEqual([session.language, session.round, session.previous.b.note], ["en", 2, "No sound"]);
@@ -226,6 +233,7 @@ test("a second open prints the address of the first one", async (t) => {
   const second = await run(dir, "open", "tea.json", "--no-browser");
   assert.deepEqual([second.code, second.stdout], [1, ""]);
   assert.ok(second.stderr.includes(page.url));
+  assert.match(second.stderr, /handcheck record tea\.json --json prints them/);
   await page.mark("a", "ok");
   assert.equal(new Store(dir, "tea").load().rounds.length, 1);
 });

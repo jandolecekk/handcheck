@@ -62,7 +62,7 @@ Validation reports every problem at once (the first 50 are printed), each with i
 | Command | What it does |
 |---|---|
 | `handcheck open <plan.json>` | Opens the page and waits until the results are sent |
-| `handcheck record <plan.json>` | Prints the record in Markdown |
+| `handcheck record <plan.json>` | Prints the record in Markdown. With `--json` it prints the results of the last sent round, the way `open` does. It only reads |
 | `handcheck demo` | Opens a made-up plan, together with a small made-up app to click through |
 | `handcheck install-skill` | Copies the Claude Code skill to `~/.claude/skills/handcheck`. Refuses to overwrite a changed copy without `--force` |
 | `handcheck --help`, `--version` | |
@@ -106,14 +106,15 @@ A repository can carry links. The folders above must be real folders, and the pl
 - `state.json`: `{ "version": 1, "plan": "<path from the root>", "rounds": [Round] }`, written to a temporary file and renamed.
 - `shots/`: screenshots, with names handcheck makes up.
 - `record.md`: rewritten after each round.
-- `lock.json`: the process that has the plan open and its address. A second `open` prints that address and exits with 1. A lock whose process is gone is ignored.
+- `lock.json`: the process that has the plan open and its address. A second `open` prints that address and exits with 1; the first one may belong to an agent that is gone, so it also says that `record --json` shows the results once they are sent. A lock whose process is gone is ignored.
 
 A round is `{ "number", "startedAt", "sentAt": string | null, "commit": string | null, "dirty": boolean, "steps": [Step], "answers": { [id]: Answer } }`. An answer is `{ "verdict": "ok" | "broken" | "skipped" | null, "note": string, "shots": [name], "at": ISO time, "commit": string | null, "dirty": boolean }`. The `commit` and `dirty` of an answer are taken when the verdict is given, and the record shows them for each step; editing the note does not move them, and without a verdict they are `null` and `false`. Those of the round are only for the head of the page and are read again each time the round is opened. `dirty` means there are changes on top of the commit, untracked files included and the plan itself left out; it is also true when git cannot tell. The steps are a copy, so the record shows what the person really saw.
 
 What `open` does:
 
 - **The last round was not sent:** it continues. If any text of a step changed meanwhile, its answer and screenshots are dropped, because they belong to a different text; its note is printed on stderr. New steps of the plan join the round and removed ones leave it. `--also` and `--all` add steps here too, and those that already had an unsent verdict need a new one; their notes and screenshots stay.
-- **The last round was sent:** a new round starts with the steps whose latest verdict is broken or missing, steps that are new, steps whose `where`, `url`, `do` or `expect` changed since they were marked, and those from `--also`. Skipped steps come back only with `--also` or `--all`, even when their text changed. A step that left the plan and came back with the same text keeps its OK.
+- **The last round was sent:** stderr says when and how to print its results again, and a new round starts with the steps whose latest verdict is broken or missing, steps that are new, steps whose `where`, `url`, `do` or `expect` changed since they were marked, and those from `--also`. Skipped steps come back only with `--also` or `--all`, even when their text changed. A step that left the plan and came back with the same text keeps its OK.
+  The latest verdict comes from the last sent round that held the step. A step left unchecked there counts as unchecked, even after an older OK.
 - **Nothing to check:** it says so on stderr, prints the results and exits with 0.
 
 ## Server

@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { openCheck } from "./open.js";
+import { openCheck, withPlaces } from "./open.js";
 import { findStore, refuseOtherPlan, rootOf } from "./place.js";
 import { PlanError, readPlan } from "./plan.js";
 import { buildRecord } from "./record.js";
+import { buildResults } from "./results.js";
 import { sentRounds } from "./rounds.js";
 import { safeJson, say } from "./terminal.js";
 
@@ -17,7 +18,7 @@ const HELP = `handcheck: click through what your coding agent built and mark eac
 
 Usage
   handcheck open <plan.json>     Open the page and wait until the results are sent
-  handcheck record <plan.json>   Print the record in Markdown
+  handcheck record <plan.json>   Print the record in Markdown, or the last results with --json
   handcheck demo                 Try it on a small made-up app
   handcheck install-skill        Copy the Claude Code skill to ~/.claude/skills/handcheck
 
@@ -27,6 +28,9 @@ Options of open (demo takes the last three)
   --lang en|cs     The language the page starts in
   --port <n>       Use this port instead of any free one
   --no-browser     Only print the address
+
+Options of record
+  --json           Print the results of the last sent round, the way open does
 
 Options of install-skill
   --force          Overwrite a copy you have changed
@@ -48,6 +52,7 @@ const OPTIONS = /** @type {const} */ ({
   port: { type: "string" },
   "no-browser": { type: "boolean" },
   force: { type: "boolean" },
+  json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
 });
@@ -55,7 +60,7 @@ const OPTIONS = /** @type {const} */ ({
 /** The options each command takes, next to --help and --version. @type {Map<string, string[]>} */
 const COMMANDS = new Map([
   ["open", ["also", "all", "lang", "port", "no-browser"]],
-  ["record", []],
+  ["record", ["json"]],
   ["demo", ["lang", "port", "no-browser"]],
   ["install-skill", ["force"]],
 ]);
@@ -99,7 +104,7 @@ async function run(argv, webDir, load) {
   const foreign = Object.keys(values).find((name) => !allowed.includes(name));
   if (foreign) throw new UsageError(`handcheck ${command} has no option --${foreign}.`);
 
-  if (command === "record") return record(onePlan(command, operands));
+  if (command === "record") return record(onePlan(command, operands), values.json ?? false);
   if (command === "open") {
     const planPath = onePlan(command, operands);
     return open(planPath, rootOf(planPath), values, webDir);
@@ -187,17 +192,18 @@ function portNumber(value) {
   return port;
 }
 
-/** @param {string} planPath */
-function record(planPath) {
+/** Only reads. @param {string} planPath @param {boolean} json */
+function record(planPath, json) {
   const plan = readPlan(planPath);
   const root = rootOf(planPath);
-  const state = findStore(planPath, root).load();
+  const store = findStore(planPath, root);
+  const state = store.load();
   refuseOtherPlan(state, planPath, root);
   const { rounds } = state;
   if (!sentRounds(rounds).length) {
     throw new Error("There is no record yet, because no results were sent. Run handcheck open with this plan first.");
   }
-  return print(buildRecord(plan, rounds));
+  return print(json ? `${safeJson(withPlaces(store, buildResults(plan, rounds)))}\n` : buildRecord(plan, rounds));
 }
 
 /**

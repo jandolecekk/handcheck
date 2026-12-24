@@ -32,7 +32,7 @@ export function buildRecord(plan, rounds) {
     ),
   );
   for (const round of sent) {
-    lines.push("", `## Round ${round.number}`, "", day(round.sentAt ?? round.startedAt), "");
+    lines.push("", `## Round ${round.number}`, "", minute(round.sentAt ?? round.startedAt), "");
     for (const step of round.steps) lines.push(...describe(round, step));
   }
   return `${lines.join("\n")}\n`;
@@ -58,7 +58,7 @@ function versionText({ commit, dirty }) {
 }
 
 /** @param {string} time */
-const day = (time) => `${new Date(time).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+export const minute = (time) => `${new Date(time).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 /**
  * Someone's text as one line of Markdown that stays plain text: no table cells, HTML, links, pictures,
