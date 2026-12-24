@@ -1,0 +1,63 @@
+// Shapes shared by the modules. There is nothing to run here; docs/design.md explains them.
+
+/** @typedef {"ok" | "broken" | "skipped"} Verdict */
+/** @typedef {"en" | "cs"} Language */
+
+/**
+ * @typedef {object} Step
+ * @property {string} id
+ * @property {string} title
+ * @property {string} [where]
+ * @property {string} [url]
+ * @property {string} [beforeUrl]
+ * @property {string[]} do
+ * @property {string} [before]
+ * @property {string} expect
+ * @property {string} [cleanup]
+ * @property {string} [fix]
+ */
+
+/** @typedef {{ title: string, summary?: string, language?: Language, steps: Step[] }} Plan */
+/** @typedef {{ verdict: Verdict | null, note: string, shots: string[], at: string }} Answer */
+
+/**
+ * @typedef {object} Round
+ * @property {number} number
+ * @property {string} startedAt
+ * @property {string | null} sentAt
+ * @property {string | null} commit
+ * @property {boolean} dirty
+ * @property {Step[]} steps
+ * @property {Record<string, Answer>} answers  Has no prototype, so a step may be called "constructor".
+ */
+
+/** @typedef {{ version: 1, rounds: Round[] }} State */
+
+/**
+ * @typedef {object} Results
+ * @property {string} title
+ * @property {number} round
+ * @property {boolean} done
+ * @property {{ ok: number, broken: number, skipped: number, unchecked: number }} counts
+ * @property {{ id: string, title: string, expect: string, note: string, shots: string[] }[]} broken
+ * @property {{ id: string, title: string, note: string }[]} skipped
+ * @property {{ id: string, title: string, note: string }[]} unchecked
+ * @property {string[]} ok
+ * @property {{ id: string, note: string }[]} [okNotes]
+ */
+
+/**
+ * @typedef {object} Session
+ * @property {string} title
+ * @property {string} [summary]
+ * @property {Language} language
+ * @property {number} round
+ * @property {string | null} commit
+ * @property {boolean} dirty
+ * @property {Step[]} steps
+ * @property {Record<string, Answer>} answers
+ * @property {Record<string, { round: number, verdict: Verdict, note: string, shots: string[] }>} previous
+ * @property {{ id: string, title: string, round: number }[]} passed
+ */
+
+export {};

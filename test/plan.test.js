@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { validatePlan } from "../src/plan.js";
+import { plan, step } from "./helpers/plans.js";
+
+/** @param {unknown} data */
+const problems = (data) => validatePlan(data).problems;
+
+test("accepts a full plan and turns a single action into a list", () => {
+  const full = {
+    title: "Language menu",
+    summary: "The menu switches the whole app.",
+    language: "cs",
+    steps: [
+      {
+        id: "switch-language",
+        title: "Switch the language",
+        where: "Settings",
+        url: "http://localhost:3000/settings",
+        beforeUrl: "https://example.com/settings",
+        do: "Pick German",
+        before: "Nothing changed",
+        expect: "The page is in German",
+        cleanup: "Switch back",
+        fix: "The choice is saved first",
+      },
+    ],
+  };
+  const result = validatePlan(full);
+  assert.equal(result.problems, null);
+  assert.deepEqual(result.plan?.steps[0].do, ["Pick German"]);
+  assert.equal(full.steps[0].do, "Pick German");
+});
+
+test("reports every problem at once, each with its path", () => {
+  assert.deepEqual(
+    problems({
+      titel: "typo",
+      language: "de",
+      steps: [
+        { id: "Bad Id", title: " ", do: [], expect: 5 },
+        { id: "a", title: "A", do: ["x", ""], expect: "y", url: "javascript:alert(1)", note: "?" },
+        { id: "a", title: "A", do: 7 },
+        "nope",
+      ],
+    }),
+    [
+      "title: missing",
+      'language: must be "en" or "cs"',
+      "titel: unknown field",
+      "steps[0].id: must be 1 to 64 lowercase letters, digits or dashes",
+      "steps[0].title: is empty",
+      "steps[0].expect: must be text",
+      "steps[0].do: is empty",
+      "steps[1].url: must be an http or https address",
+      "steps[1].note: unknown field",
+      "steps[1].do[1]: is empty",
+      "steps[2].expect: missing",
+      "steps[2].do: must be text or a list of texts",
+      "steps[2].id: already used by steps[1]",
+      "steps[3]: must be an object",
+    ],
+  );
+});
+
+test("refuses what is not a plan at all", () => {
+  for (const data of [null, [], "text", 3]) assert.deepEqual(problems(data), ["plan: must be a JSON object"]);
+  assert.deepEqual(problems({ title: "T", steps: {} }), ["steps: must be a list"]);
+});
+
+test("keeps to the limits", () => {
+  const ids = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => `s${i}`);
+  assert.equal(problems(plan(ids(100))), null);
+  assert.deepEqual(problems(plan(ids(101))), ["steps: must have 1 to 100 steps"]);
+  assert.deepEqual(problems(plan([])), ["steps: must have 1 to 100 steps"]);
+  assert.equal(problems(plan([step("a".repeat(64), { expect: "x".repeat(2000) })])), null);
+  assert.deepEqual(problems(plan([step("a", { expect: "x".repeat(2001) })])), [
+    "steps[0].expect: is longer than 2000 characters",
+  ]);
+  assert.equal(problems(plan(["a".repeat(65)]))?.length, 1);
+});
+
+test("is not fooled by names every object has", () => {
+  assert.equal(problems(plan(["constructor", "valueof"])), null);
+  assert.equal(problems(plan(["__proto__"]))?.length, 1);
+  const inherited = JSON.parse('{ "title": "T", "steps": [], "__proto__": 1, "constructor": 2 }');
+  assert.deepEqual(problems(inherited)?.slice(0, 2), ["__proto__: unknown field", "constructor: unknown field"]);
+});
