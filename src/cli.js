@@ -18,8 +18,9 @@ const HELP = `handcheck: click through what your coding agent built and mark eac
 Usage
   handcheck open <plan.json>     Open the page and wait until the results are sent
   handcheck record <plan.json>   Print the record in Markdown
+  handcheck demo                 Try it on a small made-up app
 
-Options of open
+Options of open (demo takes the last three)
   --also <id,id>   Add these steps to the round
   --all            Put every step in the round
   --lang en|cs     The language the page starts in
@@ -50,9 +51,12 @@ const OPTIONS = /** @type {const} */ ({
 const COMMANDS = new Map([
   ["open", ["also", "all", "lang", "port", "no-browser"]],
   ["record", []],
+  ["demo", ["lang", "port", "no-browser"]],
 ]);
 
 /** @typedef {ReturnType<typeof parse>["values"]} Values */
+
+/** @typedef {(file: string) => Promise<any>} Load  Imports a module of handcheck only when its command runs. */
 
 /** The command was not used right. */
 class UsageError extends Error {}
@@ -63,12 +67,12 @@ const say = (/** @type {string} */ text) => void process.stderr.write(`${text}\n
 
 /**
  * @param {string[]} argv
- * @param {{ webDir?: string }} [parts]  Other parts of handcheck, so tests can put in their own.
+ * @param {{ webDir?: string, load?: Load }} [parts]  Other parts of handcheck, so tests can put in their own.
  * @returns {Promise<number>} the exit code
  */
-export async function main(argv, { webDir = WEB_DIR } = {}) {
+export async function main(argv, { webDir = WEB_DIR, load = (file) => import(new URL(file, import.meta.url).href) } = {}) {
   try {
-    return await run(argv, webDir);
+    return await run(argv, webDir, load);
   } catch (error) {
     say(`handcheck: ${error instanceof Error ? error.message : error}`);
     if (error instanceof UsageError) say("Run handcheck --help to see how to use it.");
@@ -76,8 +80,8 @@ export async function main(argv, { webDir = WEB_DIR } = {}) {
   }
 }
 
-/** @param {string[]} argv @param {string} webDir */
-async function run(argv, webDir) {
+/** @param {string[]} argv @param {string} webDir @param {Load} load */
+async function run(argv, webDir, load) {
   const { values, positionals } = parse(argv);
   const [command, ...operands] = positionals;
   if (values.help) return print(HELP);
@@ -90,7 +94,9 @@ async function run(argv, webDir) {
   if (foreign) throw new UsageError(`handcheck ${command} has no option --${foreign}.`);
 
   if (command === "record") return record(onePlan(command, operands));
-  return open(onePlan(command, operands), defaultRoot(), values, webDir);
+  if (command === "open") return open(onePlan(command, operands), defaultRoot(), values, webDir);
+  if (operands.length) throw new UsageError(`handcheck ${command} takes no file.`);
+  return demo(values, webDir, load);
 }
 
 /** @param {string[]} args */
@@ -134,6 +140,20 @@ async function open(planPath, root, values, webDir) {
     say,
   });
   return outcome ? print(`${JSON.stringify(outcome, null, 2)}\n`) : STOPPED;
+}
+
+/** @param {Values} values @param {string} webDir @param {Load} load */
+async function demo(values, webDir, load) {
+  const lang = language(values.lang);
+  portNumber(values.port);
+  const { startDemo } = await load("./demo/index.js");
+  /** @type {{ planPath: string, root: string, close(): Promise<void> | void }} */
+  const app = await startDemo({ lang });
+  try {
+    return await open(app.planPath, app.root, values, webDir);
+  } finally {
+    await app.close();
+  }
 }
 
 /** @param {string | undefined} value @returns {Language | undefined} */

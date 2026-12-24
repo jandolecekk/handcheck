@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -66,6 +66,8 @@ test("wrong usage ends with 2 and says what to do", async (t) => {
     [["record", "tea.json", "--ok"], /Unknown option '--ok'\.\n/],
     [["record", "tea.json", "--all"], /handcheck record has no option --all/],
     [["open"], /Give one plan file: handcheck open plan\.json/],
+    [["demo", "tea.json"], /handcheck demo takes no file/],
+    [["demo", "--all"], /handcheck demo has no option --all/],
     [["open", "tea.json", "--lang", "de"], /--lang must be en or cs/],
     [["open", "tea.json", "--port", "80a"], /--port must be a number/],
     [["open", "tea.json", "--port", "70000"], /--port must be a number/],
@@ -109,15 +111,18 @@ test("prints the record", async (t) => {
   assert.equal(readFileSync(store.statePath, "utf8"), "{ half");
 });
 
+/** Runs `open` until the page is up. @param {TestContext} t @param {string} dir @param {string[]} args */
+const open = (t, dir, ...args) => openPage(t, dir, ["open", "tea.json", "--no-browser", ...args]);
+
 /**
- * Runs `open` until the page is up.
  * @param {TestContext} t
  * @param {string} dir
  * @param {string[]} args
+ * @param {Record<string, string>} [env]
  */
-async function open(t, dir, ...args) {
+async function openPage(t, dir, args, env = {}) {
   const web = fakeWeb(tempDir(t));
-  const started = start(dir, ["open", "tea.json", "--no-browser", ...args], { script: WITH_FAKE_WEB, env: { FAKE_WEB: web } });
+  const started = start(dir, args, { script: WITH_FAKE_WEB, env: { FAKE_WEB: web, ...env } });
   t.after(() => void started.child.kill("SIGKILL"));
   const url = await waitForAddress(started);
   const { origin, hash } = new URL(url);
@@ -263,4 +268,37 @@ test("says when the port is taken", async (t) => {
   }).ended;
   assert.equal(other.code, 1);
   assert.match(other.stderr, new RegExp(`Port ${port} is taken`));
+});
+
+/** A folder with a stand-in for one module of handcheck. @param {TestContext} t @param {string} file @param {string} source */
+function fakePart(t, file, source) {
+  const dir = tempDir(t);
+  writeFileSync(path.join(dir, "package.json"), '{ "type": "module" }');
+  mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  writeFileSync(path.join(dir, file), source);
+  return dir;
+}
+
+test("the demo runs the same way in its own folder and cleans up", async (t) => {
+  const root = project(t, plan(["a"]));
+  const parts = fakePart(
+    t,
+    "demo/index.js",
+    `export const startDemo = async ({ lang }) => ({
+      planPath: ${JSON.stringify(path.join(root, "tea.json"))},
+      root: ${JSON.stringify(root)},
+      close: async () => console.error("demo closed after " + lang),
+    });`,
+  );
+  const cwd = tempDir(t);
+  const page = await openPage(t, cwd, ["demo", "--no-browser", "--lang", "cs"], { FAKE_PARTS: parts });
+  assert.equal((await page.api("GET", "/session")).language, "cs");
+  await page.mark("a", "ok");
+  await page.api("POST", "/send");
+  const { code, stdout, stderr } = await page.ended;
+  assert.equal(code, 0);
+  assert.equal(JSON.parse(stdout).done, true);
+  assert.match(stderr, /demo closed after cs/);
+  assert.ok(existsSync(path.join(root, ".handcheck", "tea", "record.md")));
+  assert.ok(!existsSync(path.join(cwd, ".handcheck")));
 });
