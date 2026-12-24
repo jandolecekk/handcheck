@@ -33,6 +33,8 @@ export class Shots {
   /** @type {Map<string, Promise<string>>} */
   #pictures = new Map();
   #queue = Promise.resolve();
+  /** @type {Set<Promise<unknown>>} */
+  #removals = new Set();
   #api;
   #onChange;
 
@@ -94,14 +96,21 @@ export class Shots {
     return this.#upload(id, shot);
   }
 
-  /** Resolves once every upload so far has ended, well or badly. */
+  /** Resolves once every upload and removal so far has ended, well or badly. */
   async settled() {
-    await this.#queue;
+    await Promise.all([this.#queue, ...this.#removals]);
     return this.unsaved === 0;
   }
 
   /** @param {string} id @param {Shot} shot @returns {Promise<boolean>} whether it was removed */
-  async remove(id, shot) {
+  remove(id, shot) {
+    const removal = this.#remove(id, shot).finally(() => this.#removals.delete(removal));
+    this.#removals.add(removal);
+    return removal;
+  }
+
+  /** @param {string} id @param {Shot} shot */
+  async #remove(id, shot) {
     if (shot.name) {
       try {
         await this.#api.removeShot(id, shot.name);

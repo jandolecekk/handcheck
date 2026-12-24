@@ -1,5 +1,5 @@
 // Puts the page together: opens the session, moves between steps, and sends the results.
-import { lookUp, NOTE_LIMIT, nextUnchecked, Refused, Saver, verdictOf } from "./answers.js";
+import { lookUp, NOTE_LIMIT, nextUnchecked, Refused, Saver, settle, verdictOf } from "./answers.js";
 import { createClient } from "./client.js";
 import { button, calm, h, set, svg } from "./dom.js";
 import { FinishView, sentView } from "./finish.js";
@@ -125,6 +125,7 @@ function open(session, api) {
   let current = Math.max(0, nextUnchecked(verdicts(), steps.length - 1));
   if (steps.length && verdicts().every(Boolean)) current = steps.length;
   let over = false;
+  let sending = false;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let moving;
   /** @type {StepView | null} */
@@ -206,6 +207,7 @@ function open(session, api) {
       drawSaved();
     } else {
       finish = new FinishView(steps.map((step) => ({ step, draft: draftOf(step.id), shots: shots.of(step.id).length })), t, { pick: go, send });
+      finish.draw(sending);
       main.replaceChildren(finish.element);
     }
     ticket.update(verdicts(), current, false);
@@ -219,7 +221,8 @@ function open(session, api) {
 
   /** @param {number} index */
   function go(index) {
-    if (over || index < 0 || index > steps.length) return;
+    // Nothing may change between the last save and the results.
+    if (over || sending || index < 0 || index > steps.length) return;
     stay();
     void saver.flush();
     current = index;
@@ -301,16 +304,14 @@ function open(session, api) {
     warning = setTimeout(() => { toast.textContent = ""; }, 6000);
   }
 
-  let sending = false;
   async function send() {
     if (sending || over) return;
     sending = true;
     finish?.draw(true);
     let trouble = "";
     try {
-      const [saved, uploaded] = await Promise.all([saver.flush(), shots.settled()]);
-      if (!saved) trouble = t.sendUnsaved;
-      else if (!uploaded) trouble = t.sendShots;
+      const obstacle = await settle(saver, shots);
+      if (obstacle) trouble = t[obstacle];
       else {
         const results = await api.send();
         end(() => showSent(results));

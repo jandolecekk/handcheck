@@ -61,6 +61,21 @@ export class Refused extends Error {
   }
 }
 
+/**
+ * Waits for every save and upload, also those that start meanwhile. Says what is in the way of sending, or null.
+ * @param {Pick<Saver, "flush" | "unsaved">} saver
+ * @param {{ settled: () => Promise<boolean>, unsaved: number }} shots
+ * @returns {Promise<"sendUnsaved" | "sendShots" | null>}
+ */
+export async function settle(saver, shots) {
+  do {
+    const [saved, uploaded] = await Promise.all([saver.flush(), shots.settled()]);
+    if (!saved) return "sendUnsaved";
+    if (!uploaded) return "sendShots";
+  } while (saver.unsaved().length || shots.unsaved);
+  return null;
+}
+
 /** @typedef {"saved" | "saving" | "failed"} SaveState */
 /** @typedef {{ draft: Draft, version: number, saved: number, tries: number, timer: ReturnType<typeof setTimeout> | undefined, running: Promise<void> | null }} Entry */
 
