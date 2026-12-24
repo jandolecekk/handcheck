@@ -250,3 +250,43 @@ test("an answer and screenshots sent together all stay", async (t) => {
   assert.equal(saved.shots.length, 6);
   assert.equal(saved.verdict, "broken");
 });
+
+test("sending answers the page, then closes the server", async (t) => {
+  const { server, origin, key } = await start(t);
+  const agent = new http.Agent({ keepAlive: true });
+  t.after(() => agent.destroy());
+  const early = await ask(origin, { method: "POST", path: "/api/send", headers: key, agent });
+  assert.equal(early.status, 400);
+  assert.match(early.json().error, /at least one step/);
+
+  await ask(origin, { method: "PUT", path: "/api/answers/a", headers: { ...key, ...json }, body: put("ok"), agent });
+  const answer = await ask(origin, { method: "POST", path: "/api/send", headers: key, agent });
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.json().results, await server.sent);
+  assert.deepEqual(answer.json().results.counts, { ok: 1, broken: 0, skipped: 0, unchecked: 1 });
+  await server.close();
+  await assert.rejects(ask(origin), { code: "ECONNREFUSED" });
+});
+
+test("of two sends at once one gets 409", async (t) => {
+  const { origin, key } = await start(t);
+  await ask(origin, { method: "PUT", path: "/api/answers/a", headers: { ...key, ...json }, body: put("ok") });
+  const sockets = [0, 1].map(() => ask(origin, { method: "POST", path: "/api/send", headers: key, agent: new http.Agent() }));
+  const answers = await Promise.allSettled(sockets);
+  const statuses = answers.flatMap((one) => (one.status === "fulfilled" ? [one.value.status] : []));
+  assert.equal(statuses.filter((status) => status === 200).length, 1);
+  assert.ok(statuses.every((status) => status === 200 || status === 409));
+});
+
+test("a connection that never ends does not keep the server open", async (t) => {
+  const { server, port } = await start(t);
+  const socket = net.connect(Number(port), "127.0.0.1");
+  socket.on("error", () => {});
+  t.after(() => socket.destroy());
+  await new Promise((resolve) => socket.once("connect", resolve));
+  socket.write("GET / HTTP/1.1\r\nHost: slow");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const started = Date.now();
+  await server.close();
+  assert.ok(Date.now() - started < 3000);
+});

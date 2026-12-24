@@ -8,6 +8,7 @@ import { codeOf } from "./files.js";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
 /** @import { AddressInfo } from "node:net" */
 /** @import { Check } from "./check.js" */
+/** @import { Results } from "./types.js" */
 
 const HOST = "127.0.0.1";
 
@@ -16,6 +17,9 @@ const MAX_JSON = 64 * 1024;
 const MAX_SHOT = 10 * MB;
 /** How much of a body that is too big we still read and throw away, so the browser gets to read our answer. */
 const MAX_EXTRA = 32 * MB;
+
+/** How long requests still in progress may take once the server is closing, in ms. */
+const LAST_CALL = 1000;
 
 const HEADERS = {
   "Content-Security-Policy":
@@ -120,7 +124,37 @@ export async function startServer({ check, webDir, port = 0 }) {
       const { file, type } = check.findShot(name);
       return sendBytes(response, type, readShot(file));
     }
+    if (route === "POST send 1") {
+      const results = check.send();
+      // Only when the answer is out may the process end. "close" also comes when the page is already gone.
+      response.once("close", () => {
+        close();
+        announce(results);
+      });
+      response.setHeader("Connection", "close");
+      return sendJson(response, 200, { results });
+    }
     throw new Refusal(404, "There is nothing here.");
+  }
+
+  /** @type {(results: Results) => void} */
+  let announce = () => {};
+  /** @type {Promise<Results>} */
+  const sent = new Promise((resolve) => (announce = resolve));
+
+  /** @type {Promise<void> | undefined} */
+  let closed;
+  function close() {
+    closed ??= new Promise((resolve) => {
+      // A browser keeps its connections open for later, so waiting for it to leave could take forever.
+      const timer = setTimeout(() => server.closeAllConnections(), LAST_CALL);
+      server.close(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+      server.closeIdleConnections();
+    });
+    return closed;
   }
 
   await new Promise((resolve, reject) => {
@@ -136,7 +170,9 @@ export async function startServer({ check, webDir, port = 0 }) {
   return {
     /** The address with the key. After "#" it stays in the browser and never gets into a request or a log. */
     url: `http://${HOST}:${actual}/#${key}`,
-    close: () => /** @type {Promise<void>} */ (new Promise((resolve) => void server.close(() => resolve()))),
+    /** Resolves with the results once the person has sent them and the page has got its answer. */
+    sent,
+    close,
   };
 }
 
