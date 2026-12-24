@@ -1,5 +1,6 @@
 import { answerOf, sentRounds } from "./rounds.js";
 import { countVerdicts, standings } from "./results.js";
+import { withoutActing } from "./terminal.js";
 
 /** @import { Plan, Round, Step, Version } from "./types.js" */
 
@@ -19,8 +20,8 @@ export function buildRecord(plan, rounds) {
     .filter((verdict) => counts[verdict])
     .map((verdict) => `${counts[verdict]} ${LABELS[verdict].toLowerCase()}`);
 
-  const lines = [`# Hand check: ${inline(plan.title)}`, ""];
-  if (plan.summary) lines.push(inline(plan.summary), "");
+  const lines = [`# Hand check: ${code(plan.title)}`, ""];
+  if (plan.summary) lines.push(code(plan.summary), "");
   lines.push(
     `**${counts.ok} of ${all.length} OK** after round ${sent.at(-1)?.number ?? 0}${rest.length ? ` (${rest.join(", ")})` : ""}`,
     "",
@@ -28,7 +29,7 @@ export function buildRecord(plan, rounds) {
     "|---|---|---|---|",
     ...all.map(
       ({ step, verdict, round, answer }) =>
-        `| ${inline(step.title)} | ${LABELS[verdict]} | ${round?.number ?? ""} | ${round && answer ? versionText(answer) : ""} |`,
+        `| ${cell(step.title)} | ${LABELS[verdict]} | ${round?.number ?? ""} | ${round && answer ? versionText(answer) : ""} |`,
     ),
   );
   for (const round of sent) {
@@ -42,11 +43,11 @@ export function buildRecord(plan, rounds) {
 function describe(round, step) {
   const answer = answerOf(round, step.id);
   const verdict = answer?.verdict ? `**${LABELS[answer.verdict]}** on ${versionText(answer)}` : `**${LABELS.unchecked}**`;
-  const lines = [`- ${verdict}: ${inline(step.title)}`];
-  if (step.where) lines.push(`  - Where: ${inline(step.where)}`);
-  lines.push(`  - Expected: ${inline(step.expect)}`);
-  if (step.fix) lines.push(`  - Fixed before this round: ${inline(step.fix)}`);
-  if (answer?.note.trim()) lines.push(`  - Note: ${inline(answer.note)}`);
+  const lines = [`- ${verdict}: ${code(step.title)}`];
+  if (step.where) lines.push(`  - Where: ${code(step.where)}`);
+  lines.push(`  - Expected: ${code(step.expect)}`);
+  if (step.fix) lines.push(`  - Fixed before this round: ${code(step.fix)}`);
+  if (answer?.note.trim()) lines.push(`  - Note: ${code(answer.note)}`);
   if (answer?.shots.length) lines.push(`  - Screenshots: ${answer.shots.map((name) => `\`${name}\``).join(", ")}`);
   return lines;
 }
@@ -61,19 +62,19 @@ function versionText({ commit, dirty }) {
 export const minute = (time) => `${new Date(time).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 /**
- * Someone's text as one line of Markdown that stays plain text: no table cells, HTML, links, pictures,
- * lists or mentions. A mention in a pull request would write to a stranger.
+ * Someone's text as a code span on one line. Escaping is not enough on GitHub: there a mention, an issue number,
+ * an address or a formula in a note would write to people, link issues or change how the record reads.
+ * Nothing works inside code.
  * @param {string} text
  */
-export function inline(text) {
-  return text
-    .trim()
-    .replace(/[\\`*_[\]|~$]/g, "\\$&")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/(?<!\w)@(?=\w)/g, "@<!-- -->")
-    .replace(/^(?:[#+=-]|\d+(?=[.)]))/, (start) => (/\d/.test(start) ? `${start}\\` : `\\${start}`))
-    .replace(/\s*[\r\n\u2028\u2029]+\s*/g, "<br>")
-    .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]+/gu, " ");
+export function code(text) {
+  const line = withoutActing(text.replace(/\s+/g, " ")).trim();
+  if (!line) return "(empty)";
+  const longest = Math.max(0, ...(line.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const space = line.startsWith("`") || line.endsWith("`") ? " " : "";
+  return `${fence}${space}${line}${space}${fence}`;
 }
+
+/** The same in a table, where a bar would start a new cell even inside code. @param {string} text */
+export const cell = (text) => code(text).replaceAll("|", "\\|");

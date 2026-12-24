@@ -109,7 +109,7 @@ test("prints the record", async (t) => {
   store.save({ version: 1, rounds: [round(1, ["a", step("b")], { a: "ok", b: "broken" })] });
   const { code, stdout, stderr } = await run(dir, "record", "tea.json");
   assert.deepEqual([code, stderr], [0, ""]);
-  assert.match(stdout, /^# Hand check: Tea timer\n/);
+  assert.match(stdout, /^# Hand check: `Tea timer`\n/);
   assert.ok(!stdout.includes(dir));
 
   writeFileSync(store.statePath, "{ half");
