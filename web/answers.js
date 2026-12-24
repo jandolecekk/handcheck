@@ -11,6 +11,15 @@
 export const NOTE_LIMIT = 5000;
 
 /**
+ * Looks a step up by its id. An id may be any word, `constructor` too, so plain `record[id]` could find something that is not there.
+ * @template T
+ * @param {Record<string, T>} record
+ * @param {string} id
+ * @returns {T | undefined}
+ */
+export const lookUp = (record, id) => (Object.hasOwn(record, id) ? record[id] : undefined);
+
+/**
  * The next step without a verdict after the given one, going round to the start. -1 when all have one.
  * @param {(Verdict | null)[]} verdicts
  * @param {number} from

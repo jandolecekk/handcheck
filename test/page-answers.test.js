@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { count, nextUnchecked, Refused, Saver, verdictOf } from "../web/answers.js";
+import { count, lookUp, nextUnchecked, Refused, Saver, verdictOf } from "../web/answers.js";
 
 /** @param {string} note @returns {import("../web/answers.js").Draft} */
 const draft = (note) => ({ verdict: null, note });
@@ -12,6 +12,11 @@ test("the next unchecked step goes round to the start", () => {
   assert.equal(nextUnchecked(["ok", null, "ok"], 1), 1);
   assert.equal(nextUnchecked(["ok", "skipped"], 0), -1);
   assert.equal(nextUnchecked([], 0), -1);
+});
+
+test("a step called constructor has no answer until it gets one", () => {
+  assert.equal(lookUp({}, "constructor"), undefined);
+  assert.equal(lookUp({ constructor: 1 }, "constructor"), 1);
 });
 
 test("skipped and unchecked are never counted as OK", () => {

@@ -1,5 +1,5 @@
 // Puts the page together: opens the session, moves between steps, and sends the results.
-import { NOTE_LIMIT, nextUnchecked, Refused, Saver, verdictOf } from "./answers.js";
+import { lookUp, NOTE_LIMIT, nextUnchecked, Refused, Saver, verdictOf } from "./answers.js";
 import { createClient } from "./client.js";
 import { button, calm, h, set, svg } from "./dom.js";
 import { FinishView, sentView } from "./finish.js";
@@ -111,7 +111,10 @@ const alreadySent = () => notice(() => ({ title: t.alreadySent, text: `${t.alrea
 function open(session, api) {
   const { steps } = session;
   /** @type {Map<string, Draft>} */
-  const drafts = new Map(steps.map(({ id }) => [id, { verdict: session.answers[id]?.verdict ?? null, note: session.answers[id]?.note ?? "" }]));
+  const drafts = new Map(steps.map(({ id }) => {
+    const answer = lookUp(session.answers, id);
+    return [id, { verdict: answer?.verdict ?? null, note: answer?.note ?? "" }];
+  }));
   const draftOf = (/** @type {string} */ id) => /** @type {Draft} */ (drafts.get(id));
   const verdicts = () => steps.map(({ id }) => draftOf(id).verdict);
 
@@ -152,7 +155,7 @@ function open(session, api) {
   const shots = new Shots(api, (id) => {
     if (id === steps[current]?.id) view?.drawShots();
   });
-  for (const { id } of steps) shots.known(id, session.answers[id]?.shots ?? []);
+  for (const { id } of steps) shots.known(id, lookUp(session.answers, id)?.shots ?? []);
 
   function drawSaved() {
     const { id } = steps[current];
@@ -184,7 +187,7 @@ function open(session, api) {
     finish = null;
     if (current < steps.length) {
       const step = steps[current];
-      view = new StepView({ step, index: current, all: steps.length, draft: draftOf(step.id), previous: session.previous[step.id] }, shots, t, {
+      view = new StepView({ step, index: current, all: steps.length, draft: draftOf(step.id), previous: lookUp(session.previous, step.id) }, shots, t, {
         mark: decide,
         takeBack,
         write: (note) => change(step.id, { note }),
