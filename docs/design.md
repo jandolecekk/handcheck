@@ -45,24 +45,24 @@ A skill such as [qa-hitl](https://github.com/solo-ist/prose/blob/HEAD/.claude/sk
 | `summary` | no | One or two sentences on what changed |
 | `language` | no | `en` or `cs`, the language the page starts in. The `--lang` option wins; the default is `en` |
 | `steps` | yes | 1 to 100 steps |
-| `id` | yes | Lowercase letters, digits and dashes, at most 64 characters, unique. Stays the same between rounds |
+| `id` | yes | Lowercase letters, digits and dashes (not at the start or end), at most 64 characters, unique. Stays the same between rounds |
 | `title` (step) | yes | The step in a few words |
 | `where` | no | The screen or place in the app |
 | `url`, `beforeUrl` | no | The new version and the old one. `http` or `https` only |
-| `do` | yes | A string or a list of strings: the actions, in order |
+| `do` | yes | A string or a list of at most 50 strings: the actions, in order |
 | `before` | no | What happened before the change |
 | `expect` | yes | What the person should see now |
 | `cleanup` | no | How to put things back |
 | `fix` | no | From round 2 on: what the agent changed since the last round |
 
-Validation reports every problem at once, each with its path (`steps[2].expect: missing`). An unknown field is an error, so a typo does not pass silently. Text fields are at most 2000 characters.
+Validation reports every problem at once (the first 50 are printed), each with its path (`steps[2].expect: missing`). An unknown field is an error, so a typo does not pass silently. Text fields are at most 2000 characters.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `handcheck open <plan.json>` | Opens the page and waits until the results are sent |
-| `handcheck record <plan.json>` | Prints the record in Markdown |
+| `handcheck record <plan.json>` | Prints the record in Markdown. With `--json` it prints the results of the last sent round, the way `open` does. It only reads |
 | `handcheck demo` | Opens a made-up plan, together with a small made-up app to click through |
 | `handcheck install-skill` | Copies the Claude Code skill to `~/.claude/skills/handcheck`. Refuses to overwrite a changed copy without `--force` |
 | `handcheck --help`, `--version` | |
@@ -71,9 +71,9 @@ Options of `open`: `--also <id,id>` adds steps to a new round, `--all` puts ever
 
 No command sets a verdict. That is on purpose.
 
-Exit codes: `0` results were sent or there is nothing left to check, `1` something failed, `2` wrong usage or an invalid plan, `130` stopped by Ctrl+C (answers are kept).
+Exit codes: `0` results were sent or there is nothing left to check, `1` something failed, `2` wrong usage or an invalid plan, `130` stopped by Ctrl+C or SIGTERM (answers are kept). Results sent at the moment of a stop are still printed with `0`. If the last answers could not be saved, or the results could not be printed, it is `1` and stderr says so. SIGHUP ends the process as usual; the answers are on the disk by then.
 
-`open` writes only the results to stdout, as JSON. Everything else, including the address of the page, goes to stderr.
+`open` writes only the results to stdout, as JSON. Everything else, including the address of the page, goes to stderr. Control and invisible characters from a plan or a note never reach the terminal: stderr leaves them out, the JSON has them as `\u001b`.
 
 ```json
 {
@@ -84,40 +84,47 @@ Exit codes: `0` results were sent or there is nothing left to check, `1` somethi
   "broken": [
     { "id": "switch-language", "title": "Switch the language", "expect": "…", "note": "The footer stayed in English", "shots": ["/absolute/path/shot.png"] }
   ],
-  "skipped": [{ "id": "…", "title": "…", "note": "" }],
+  "skipped": [{ "id": "…", "title": "…", "note": "", "shots": [] }],
   "unchecked": [],
   "ok": ["…"],
   "record": "/absolute/path/record.md"
 }
 ```
 
-`counts`, `broken`, `skipped`, `unchecked` and `ok` describe the latest verdict of **every** step of the plan, not only of this round. `done` is true when every step is OK. An OK note is kept in the record; `ok` in the output is a list of ids, plus `okNotes: [{ id, note }]` when there are any.
+`counts`, `broken`, `skipped`, `unchecked` and `ok` describe the latest verdict of **every** step of the plan, not only of this round. `done` is true when every step is OK. An OK note is kept in the record; `ok` in the output is a list of ids, plus `okNotes: [{ id, note, shots }]` for those with a note or a screenshot. The items of `unchecked` look like those of `skipped`.
 
 ## Rounds
 
-The state lives in `.handcheck/<name>/` in the root of the git repository (or in the current folder outside git), where `<name>` comes from the plan's file name. handcheck writes `.handcheck/.gitignore` with `*`, so nothing gets committed by accident.
+The state lives in `.handcheck/<name>/`, where `<name>` comes from the plan's file name. `.handcheck` is in the root of the git repository that holds the plan. Outside git it is the `.handcheck` folder the plan is in, or a new one next to the plan. The folder the command runs in does not matter. handcheck writes a `.gitignore` with `*` into both folders, so nothing gets committed by accident.
 
-- `state.json`: `{ "version": 1, "rounds": [Round] }`, written to a temporary file and renamed.
+Two plans with the same file name would share a folder. If the state belongs to another plan file that still exists, the command refuses and suggests another name (exit code 2). If that file is gone, the plan was renamed or moved and its rounds go on.
+
+Verdicts must be the person's own. If git tracks anything in `.handcheck/<name>/`, both `open` and `record` refuse to run, because the answers there came with the repository. This does not cover a project that was unpacked from an archive with a `.handcheck` folder in it.
+
+A repository can carry links. The folders above must be real folders, and the plan, the state, the lock and the screenshots must be plain files of a sane size (4 MB, 64 MB, 64 KB, 10 MB); otherwise nothing is opened and the command ends with an error.
+
+- `state.json`: `{ "version": 1, "plan": "<path from the root>", "rounds": [Round] }`, written to a temporary file and renamed.
 - `shots/`: screenshots, with names handcheck makes up.
-- `record.md`: rewritten after each round.
-- `lock.json`: the process that has the plan open and its address. A second `open` prints that address and exits with 1. A lock whose process is gone is ignored.
+- `record.md`: rewritten after each round. It is meant for a pull request, so it has no folders and no addresses of steps, and every text from the plan or the person is a code span on one line. On GitHub a mention, `#1`, an address or `$x$` works even when escaped, but not inside code.
+- `lock.json`: the process that has the plan open and its address. A second `open` prints that address and exits with 1; the first one may belong to an agent that is gone, so it also says that `record --json` shows the results once they are sent. Only a page that answers with a session to the key in the lock counts as open. A lock whose process is gone, whose address belongs to something else, or that says it started in the future is ignored; one whose process is there but does not answer is left alone. The file holds the key, so only its owner can read it.
 
-A round is `{ "number", "startedAt", "sentAt": string | null, "commit": string | null, "dirty": boolean, "steps": [Step], "answers": { [id]: Answer } }`. An answer is `{ "verdict": "ok" | "broken" | "skipped" | null, "note": string, "shots": [name], "at": ISO time }`. The steps are a copy, so the record shows what the person really saw.
+A round is `{ "number", "startedAt", "sentAt": string | null, "commit": string | null, "dirty": boolean, "steps": [Step], "answers": { [id]: Answer } }`. An answer is `{ "verdict": "ok" | "broken" | "skipped" | null, "note": string, "shots": [name], "at": ISO time, "commit": string | null, "dirty": boolean }`. The `commit` and `dirty` of an answer are taken when the verdict is given, and the record shows them for each step; editing the note does not move them, and without a verdict they are `null` and `false`. Those of the round are only for the head of the page and are read again each time the round is opened. `dirty` means there are changes on top of the commit, untracked files included and the plan itself left out; it is also true when git cannot tell. The steps are a copy, so the record shows what the person really saw.
 
 What `open` does:
 
-- **The last round was not sent:** it continues. If a step's text changed meanwhile, its answer is dropped, because it was given to a different text.
-- **The last round was sent:** a new round starts with the steps whose latest verdict is broken or missing, steps that are new, steps whose `where`, `url`, `do` or `expect` changed since they were marked, and those from `--also`. Skipped steps come back only with `--also` or `--all`.
+- **The last round was not sent:** it continues. If any text of a step changed meanwhile, its answer and screenshots are dropped, because they belong to a different text; its note is printed on stderr. New steps of the plan join the round and removed ones leave it. `--also` and `--all` add steps here too, and those that already had an unsent verdict need a new one; their notes and screenshots stay.
+- **The last round was sent:** stderr says when and how to print its results again, and a new round starts with the steps whose latest verdict is broken or missing, steps that are new, steps whose `where`, `url`, `do` or `expect` changed since they were marked, and those from `--also`. Skipped steps come back only with `--also` or `--all`, even when their text changed. A step that left the plan and came back with the same text keeps its OK.
+  The latest verdict comes from the last sent round that held the step. A step left unchecked there counts as unchecked, even after an older OK.
 - **Nothing to check:** it says so on stderr, prints the results and exits with 0.
 
 ## Server
 
 Node's own `http`, on 127.0.0.1 only.
 
-- A random key goes into the address after `#`, so it never reaches a log or another site. Every `/api` request must carry it in the `x-handcheck-key` header; it is compared in constant time.
+- A random key goes into the address after `#`, so it never reaches a log or another site. While the browser is being opened, other programs of the same user can see the address in the list of processes; they could read the files too. Every `/api` request must carry it in the `x-handcheck-key` header; it is compared in constant time.
 - Requests with a `Host` other than `127.0.0.1:<port>` or `localhost:<port>` are refused, and so is a foreign `Origin`.
 - Static files come from a fixed list, not from a path in the request.
-- Every response has `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- Every response has `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `Cross-Origin-Resource-Policy: same-origin`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 - Screenshots: PNG, JPEG, WebP or GIF, recognised by their first bytes, at most 10 MB each and 10 per step. JSON bodies at most 64 KB. Notes at most 5000 characters.
 
 | Request | Body | Answer |
@@ -129,7 +136,7 @@ Node's own `http`, on 127.0.0.1 only.
 | `DELETE /api/answers/:id/shots/:name` | | `{ "answer": Answer }` |
 | `POST /api/send` | | `{ "results": Results }`, then the server closes |
 
-`Session` is `{ "title", "summary", "language", "round", "commit", "dirty", "steps": [Step], "answers": { [id]: Answer }, "previous": { [id]: { "round", "verdict", "note", "shots" } }, "passed": [{ "id", "title", "round" }] }`. `previous` holds the last sent answer to each step of this round. `passed` lists the steps that are OK from earlier rounds and are not in this one. In a `Session`, `do` is always a list and missing optional fields are left out.
+`Session` is `{ "title", "summary", "language", "round", "commit", "dirty", "steps": [Step], "answers": { [id]: Answer }, "previous": { [id]: { "round", "verdict", "note", "shots" } }, "passed": [{ "id", "title", "round" }] }`. `previous` holds the last sent answer to each step of this round; its `verdict` is `null` when the person left only a note or a screenshot. `passed` lists the steps that are OK from earlier rounds and are not in this one. In a `Session`, `do` is always a list and missing optional fields are left out.
 
 `Results` is what `open` prints, without `record` and with `shots` as names, because the page needs no paths.
 
@@ -137,7 +144,7 @@ An error is `{ "error": "<sentence>" }` with a fitting status: 400, 403, 404, 40
 
 ## The page
 
-Plain HTML, CSS and JavaScript modules in `web/`, with fonts in the repo, so it works offline. The files are `index.html`, `style.css`, `app.js`, `i18n.js`, `favicon.svg` and `fonts/*.woff2`; the server serves the fonts folder by listing it at start.
+Plain HTML, CSS and JavaScript modules in `web/`, with fonts in the repo, so it works offline. The files are `index.html`, `style.css`, `app.js`, `answers.js`, `client.js`, `dom.js`, `finish.js`, `i18n.js`, `paper.js`, `shots.js`, `step.js`, `ticket.js`, `favicon.svg` and `fonts/*.woff2`; the server serves the fonts folder by listing it at start.
 
 **The idea is a paper ticket and a hand punch.** Each step is a stub on a perforated ticket. A verdict punches a hole through it, and you see the desk underneath. The three verdicts have three hole shapes, the way conductors each had their own punch, so colour is never the only difference: a circle for OK, a cross for Broken, a slot for Skipped. The ticket is the one bold thing; everything around it is quiet.
 
