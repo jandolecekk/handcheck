@@ -43,7 +43,11 @@ export function svg(tag, attributes = {}, ...children) {
 /** @param {Record<string, Value>} attributes @param {() => void} onClick @param {...Child} children */
 export function button(attributes, onClick, ...children) {
   const element = h("button", { type: "button", ...attributes }, ...children);
-  element.addEventListener("click", onClick);
+  element.addEventListener("click", () => {
+    // Safari does not focus a clicked button, and then a closed dialog would not know where to return.
+    element.focus({ preventScroll: true });
+    onClick();
+  });
   return element;
 }
 
