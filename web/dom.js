@@ -47,6 +47,25 @@ export function button(attributes, onClick, ...children) {
   return element;
 }
 
+/**
+ * A paragraph that starts folded when it is long, so it does not push away what matters more.
+ * @param {string} text
+ * @param {number} limit how many characters count as long
+ * @param {import("./i18n.js").Texts} t
+ * @returns {Node[]}
+ */
+export function folded(text, limit, t) {
+  const words = h("p", {}, text);
+  if (text.length <= limit) return [words];
+  words.classList.add("folded");
+  const more = button({ class: "quiet", "aria-expanded": "false" }, () => {
+    const open = !words.classList.toggle("folded");
+    set(more, { "aria-expanded": `${open}` });
+    more.textContent = open ? t.showLess : t.showAll;
+  }, t.showAll);
+  return [words, more];
+}
+
 /** The hole of a verdict as a small picture. @param {import("./answers.js").Verdict} verdict */
 export const mark = (verdict) =>
   svg("svg", { class: `mark ${verdict}`, viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: hole(verdict, 12, 12, 20) }));

@@ -1,7 +1,7 @@
 // Puts the page together: opens the session, moves between steps, and sends the results.
 import { lookUp, NOTE_LIMIT, nextUnchecked, Refused, Saver, settle, verdictOf } from "./answers.js";
 import { createClient } from "./client.js";
-import { button, calm, h, set, svg } from "./dom.js";
+import { button, calm, folded, h, set, svg } from "./dom.js";
 import { FinishView, sentView } from "./finish.js";
 import { isLanguage, languages, texts } from "./i18n.js";
 import { piece } from "./paper.js";
@@ -352,7 +352,7 @@ function open(session, api) {
   function frame() {
     document.title = `${session.title} | handcheck`;
     ticket = new Ticket(session, t, { pick: go, finish: () => go(steps.length) });
-    root.replaceChildren(top(), banner, session.summary ? summary(session.summary) : "", ticket.element, main, toast);
+    root.replaceChildren(top(), banner, session.summary ? h("div", { class: "summary" }, ...folded(session.summary, 260, t)) : "", ticket.element, main, toast);
   }
 
   redraw = () => {
@@ -411,18 +411,6 @@ function open(session, api) {
     // A text that is only waiting for its turn goes out with pagehide; ask only when it could be lost.
     if (!over && (saver.failing || shots.unsaved)) event.preventDefault();
   });
-}
-
-/** What changed, in the agent's words. A long one starts folded. @param {string} text */
-function summary(text) {
-  const words = h("p", {}, text);
-  const more = button({ class: "quiet", "aria-expanded": "false" }, () => {
-    const all = more.getAttribute("aria-expanded") !== "true";
-    set(more, { "aria-expanded": `${all}` });
-    more.textContent = all ? t.showLess : t.showAll;
-  }, t.showAll);
-  const long = text.length > 260;
-  return h("div", { class: "summary" }, long && more, words);
 }
 
 async function start() {

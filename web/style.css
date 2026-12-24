@@ -99,8 +99,7 @@ h2:focus { outline: none; }
 /* Over the page rather than in it, so the note does not jump away while it is being typed. */
 .banner { position: fixed; z-index: 4; inset: 0 0 auto; padding: .75rem 2rem; text-align: center; background: var(--ink); color: var(--desk); }
 .summary { grid-area: summary; max-width: 42rem; margin-bottom: 1.25rem; }
-.summary button { float: right; margin-left: 1rem; }
-.summary button[aria-expanded="false"] + p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 /* The ticket */
 .ticket { grid-area: ticket; position: sticky; top: 1rem; align-self: start; display: flex; flex-direction: column; max-height: calc(100vh - 5.25rem); margin: 0 -1.25rem; color: var(--ticket-ink); }
