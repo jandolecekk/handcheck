@@ -8,7 +8,7 @@ import { PAGE_FILES, startServer } from "../src/server.js";
 import { Store } from "../src/store.js";
 import { images } from "./helpers/images.js";
 import { plan } from "./helpers/plans.js";
-import { round } from "./helpers/rounds.js";
+import { answer, round } from "./helpers/rounds.js";
 import { tempDir } from "./helpers/temp.js";
 import { fakeWeb } from "./helpers/web.js";
 
@@ -300,4 +300,32 @@ test("a connection that never ends does not keep the server open", async (t) => 
   const started = Date.now();
   await server.close();
   assert.ok(Date.now() - started < 3000);
+});
+
+test("the results come out only after the page has its answer", async (t) => {
+  const store = new Store(tempDir(), "tea");
+  store.prepare();
+  // Far more than the system keeps for a connection nobody reads.
+  const note = "x".repeat(1024 * 1024);
+  const steps = Array.from({ length: 30 }, (_, i) => `s${i}`);
+  const answers = Object.fromEntries(steps.map((id) => [id, answer("broken", { note })]));
+  const state = { version: /** @type {const} */ (1), rounds: [round(1, steps, answers, { sentAt: null })] };
+  const check = new Check({ plan: plan(steps), state, store, language: "en", version });
+  const server = await startServer({ check, webDir: fakeWeb(tempDir()) });
+  t.after(() => server.close());
+  let out = false;
+  void server.sent.then(() => (out = true));
+
+  const { port, hash } = new URL(server.url);
+  /** @type {http.IncomingMessage} */
+  const response = await new Promise((resolve, reject) => {
+    const headers = { "x-handcheck-key": hash.slice(1) };
+    http.request({ host: "127.0.0.1", port, method: "POST", path: "/api/send", headers }, resolve).on("error", reject).end();
+  });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(out, false);
+  let size = 0;
+  for await (const chunk of response) size += chunk.length;
+  assert.ok(size > 30 * note.length);
+  assert.equal((await server.sent).counts.broken, 30);
 });

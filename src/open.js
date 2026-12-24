@@ -1,5 +1,4 @@
 import path from "node:path";
-import { openBrowser } from "./browser.js";
 import { Check } from "./check.js";
 import { codeOf, writeWhole } from "./files.js";
 import { versionReader } from "./git.js";
@@ -43,10 +42,10 @@ const STOP_SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM"]);
  * @param {string[]} options.also
  * @param {boolean} options.all
  * @param {number} [options.port]
- * @param {boolean} options.browser
+ * @param {typeof import("./browser.js").openBrowser | null} options.browse  Opens the browser; null leaves that to the person.
  * @returns {Promise<Outcome | null>}  null when it was stopped before the results were sent
  */
-export async function openCheck({ plan, planPath, root, webDir, language, also, all, port, browser }) {
+export async function openCheck({ plan, planPath, root, webDir, language, also, all, port, browse }) {
   const store = findStore(planPath, root);
   store.prepare();
   const lock = await acquireLock(store.lockPath).catch((error) => {
@@ -88,7 +87,7 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
       say(`Round ${round.number}${opened.continued ? " continues" : ""}: ${left} ${left === 1 ? "step" : "steps"} to check.`);
       say(`Open ${server.url}`);
       say("Waiting for the results. Ctrl+C stops it and keeps the answers.");
-      if (browser) openBrowser(server.url, () => say("The browser did not open. Open the address above yourself."));
+      if (browse) browse(server.url, () => say("The browser did not open. Open the address above yourself."));
 
       await Promise.race([server.sent, stopped]);
       // The results may have been sent at the very moment of the stop, so look only when no request can come any more.

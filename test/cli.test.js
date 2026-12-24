@@ -453,3 +453,24 @@ test("a closed stdout is no reason for a stack trace", async (t) => {
   assert.doesNotMatch(stderr, /\n {4}at /);
   assert.equal(JSON.parse((await run(dir, "record", "tea.json", "--json")).stdout).counts.ok, 1);
 });
+
+test("opens the browser unless told not to", async (t) => {
+  const opened = path.join(tempDir(), "opened");
+  const one = await openPage(t, project(), ["open", "tea.json"], { FAKE_BROWSER: opened });
+  await one.mark("a", "ok");
+  assert.equal(readFileSync(opened, "utf8"), one.url);
+
+  rmSync(opened);
+  const two = await openPage(t, project(), ["open", "tea.json", "--no-browser"], { FAKE_BROWSER: opened });
+  await two.mark("a", "ok");
+  assert.ok(!existsSync(opened));
+
+  const three = await openPage(t, project(), ["open", "tea.json"]);
+  await three.mark("a", "ok");
+  assert.match(three.output.stderr, /The browser did not open\. Open the address above yourself\./);
+});
+
+test("--lang beats the language of the plan", async (t) => {
+  const page = await open(t, project(plan(["a"], { language: "cs" })), "--lang", "en");
+  assert.equal((await page.api("GET", "/session")).language, "en");
+});

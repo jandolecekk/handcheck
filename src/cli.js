@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { openBrowser } from "./browser.js";
 import { codeOf } from "./files.js";
 import { openCheck, withPlaces } from "./open.js";
 import { findStore, refuseOtherPlan, rootOf } from "./place.js";
@@ -77,17 +78,20 @@ const STOPPED = 130;
 
 /**
  * @param {string[]} argv
- * @param {{ webDir?: string, load?: Load }} [parts]  Other parts of handcheck, so tests can put in their own.
+ * @param {{ webDir?: string, load?: Load, browse?: typeof openBrowser }} [parts]  Other parts of handcheck, so tests can put in their own.
  * @returns {Promise<number>} the exit code
  */
-export async function main(argv, { webDir = WEB_DIR, load = (file) => import(new URL(file, import.meta.url).href) } = {}) {
+export async function main(
+  argv,
+  { webDir = WEB_DIR, load = (file) => import(new URL(file, import.meta.url).href), browse = openBrowser } = {},
+) {
   // Windows looks for a program in the current folder first, so a repository could bring its own git.exe.
   process.env.NoDefaultCurrentDirectoryInExePath = "1";
   // Whoever started us may be gone. Without a listener the first write to a closed pipe would end in a stack trace;
   // print() reports the failure itself and nobody is left to read what goes to stderr.
   for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
   try {
-    return await run(argv, webDir, load);
+    return await run(argv, { webDir, load, browse });
   } catch (error) {
     say(`handcheck: ${error instanceof Error ? error.message : error}`);
     if (error instanceof UsageError) say("Run handcheck --help to see how to use it.");
@@ -95,8 +99,10 @@ export async function main(argv, { webDir = WEB_DIR, load = (file) => import(new
   }
 }
 
-/** @param {string[]} argv @param {string} webDir @param {Load} load */
-async function run(argv, webDir, load) {
+/** @typedef {{ webDir: string, load: Load, browse: typeof openBrowser }} Parts */
+
+/** @param {string[]} argv @param {Parts} parts */
+async function run(argv, parts) {
   const { values, positionals } = parse(argv);
   const [command, ...operands] = positionals;
   if (values.help) return print(HELP);
@@ -111,11 +117,11 @@ async function run(argv, webDir, load) {
   if (command === "record") return record(onePlan(command, operands), values.json ?? false);
   if (command === "open") {
     const planPath = onePlan(command, operands);
-    return open(planPath, rootOf(planPath), values, webDir);
+    return open(planPath, rootOf(planPath), values, parts);
   }
   if (operands.length) throw new UsageError(`handcheck ${command} takes no file.`);
-  if (command === "demo") return demo(values, webDir, load);
-  return installSkill(values.force ?? false, load);
+  if (command === "demo") return demo(values, parts);
+  return installSkill(values.force ?? false, parts.load);
 }
 
 /** @param {string[]} args */
@@ -134,8 +140,8 @@ function onePlan(command, operands) {
   return path.resolve(operands[0]);
 }
 
-/** @param {string} planPath @param {string} root @param {Values} values @param {string} webDir */
-async function open(planPath, root, values, webDir) {
+/** @param {string} planPath @param {string} root @param {Values} values @param {Parts} parts */
+async function open(planPath, root, values, { webDir, browse }) {
   const lang = language(values.lang);
   const port = portNumber(values.port);
   const plan = readPlan(planPath);
@@ -152,20 +158,20 @@ async function open(planPath, root, values, webDir) {
     also,
     all: values.all ?? false,
     port,
-    browser: !values["no-browser"],
+    browse: values["no-browser"] ? null : browse,
   });
   return outcome ? print(`${safeJson(outcome)}\n`) : STOPPED;
 }
 
-/** @param {Values} values @param {string} webDir @param {Load} load */
-async function demo(values, webDir, load) {
+/** @param {Values} values @param {Parts} parts */
+async function demo(values, parts) {
   const lang = language(values.lang);
   portNumber(values.port);
-  const { startDemo } = await load("./demo/index.js");
+  const { startDemo } = await parts.load("./demo/index.js");
   /** @type {{ planPath: string, root: string, close(): Promise<void> | void }} */
   const app = await startDemo({ lang });
   try {
-    return await open(app.planPath, app.root, values, webDir);
+    return await open(app.planPath, app.root, values, parts);
   } finally {
     await app.close();
   }
