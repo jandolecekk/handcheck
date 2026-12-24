@@ -95,7 +95,7 @@ Exit codes: `0` results were sent or there is nothing left to check, `1` somethi
 
 ## Rounds
 
-The state lives in `.handcheck/<name>/` in the root of the git repository (or in the current folder outside git), where `<name>` comes from the plan's file name. handcheck writes a `.gitignore` with `*` into both folders, so nothing gets committed by accident.
+The state lives in `.handcheck/<name>/`, where `<name>` comes from the plan's file name. `.handcheck` is in the root of the git repository that holds the plan. Outside git it is the `.handcheck` folder the plan is in, or a new one next to the plan. The folder the command runs in does not matter. handcheck writes a `.gitignore` with `*` into both folders, so nothing gets committed by accident.
 
 Verdicts must be the person's own. If git tracks anything in `.handcheck/<name>/`, both `open` and `record` refuse to run, because the answers there came with the repository. This does not cover a project that was unpacked from an archive with a `.handcheck` folder in it.
 

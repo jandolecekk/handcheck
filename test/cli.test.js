@@ -340,3 +340,16 @@ test("verdicts that came with a repository do not count", async () => {
     assert.match(stderr, /Git tracks files in \.handcheck\/tea,/);
   }
 });
+
+test("the folder a command runs in does not matter", async (t) => {
+  const app = newRepo({ "deep/tea.json": JSON.stringify(plan(["a"])) });
+  const elsewhere = newRepo();
+  const file = path.join(app, "deep", "tea.json");
+  const page = await openPage(t, elsewhere, ["open", file, "--no-browser"]);
+  await page.mark("a", "ok");
+  await page.api("POST", "/send");
+  assert.equal(JSON.parse((await page.ended).stdout).record, path.join(app, ".handcheck", "tea", "record.md"));
+  assert.ok(!existsSync(path.join(elsewhere, ".handcheck")));
+  assert.equal((await run(elsewhere, "record", file)).code, 0);
+  assert.equal((await run(path.join(app, "deep"), "record", "tea.json")).code, 0);
+});

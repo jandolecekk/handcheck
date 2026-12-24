@@ -2,9 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { gitRoot } from "./git.js";
 import { openCheck } from "./open.js";
-import { findStore } from "./place.js";
+import { findStore, rootOf } from "./place.js";
 import { PlanError, readPlan } from "./plan.js";
 import { buildRecord } from "./record.js";
 import { sentRounds } from "./rounds.js";
@@ -101,7 +100,10 @@ async function run(argv, webDir, load) {
   if (foreign) throw new UsageError(`handcheck ${command} has no option --${foreign}.`);
 
   if (command === "record") return record(onePlan(command, operands));
-  if (command === "open") return open(onePlan(command, operands), defaultRoot(), values, webDir);
+  if (command === "open") {
+    const planPath = onePlan(command, operands);
+    return open(planPath, rootOf(planPath), values, webDir);
+  }
   if (operands.length) throw new UsageError(`handcheck ${command} takes no file.`);
   if (command === "demo") return demo(values, webDir, load);
   return installSkill(values.force ?? false, load);
@@ -122,9 +124,6 @@ function onePlan(command, operands) {
   if (operands.length !== 1) throw new UsageError(`Give one plan file: handcheck ${command} plan.json`);
   return path.resolve(operands[0]);
 }
-
-/** Where the state of a plan lives when nobody says otherwise. */
-const defaultRoot = () => gitRoot(process.cwd()) ?? process.cwd();
 
 /** @param {string} planPath @param {string} root @param {Values} values @param {string} webDir */
 async function open(planPath, root, values, webDir) {
@@ -191,7 +190,7 @@ function portNumber(value) {
 /** @param {string} planPath */
 function record(planPath) {
   const plan = readPlan(planPath);
-  const { rounds } = findStore(planPath, defaultRoot()).load();
+  const { rounds } = findStore(planPath, rootOf(planPath)).load();
   if (!sentRounds(rounds).length) {
     throw new Error("There is no record yet, because no results were sent. Run handcheck open with this plan first.");
   }
