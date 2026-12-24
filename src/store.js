@@ -107,14 +107,12 @@ export class Store {
 
 /** @param {string} file */
 function ignoreAll(file) {
-  try {
-    writeFileSync(file, "*\n", { flag: "wx" });
-  } catch (error) {
-    if (codeOf(error) !== "EEXIST") throw error;
-    if (!lstatSync(file).isFile()) {
-      throw new UnusableFileError(`${file} is a link or not a plain file. Remove it and run the command again.`);
-    }
+  // Look first: on Windows "wx" goes through a link that leads nowhere and makes the file at its other end.
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (stat && !stat.isFile()) {
+    throw new UnusableFileError(`${file} is a link or not a plain file. Remove it and run the command again.`);
   }
+  if (!stat) writeFileSync(file, "*\n", { flag: "wx" });
 }
 
 /**
