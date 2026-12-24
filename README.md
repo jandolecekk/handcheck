@@ -2,7 +2,7 @@
 
 **Click through what your coding agent built. Mark each step OK or Broken, and the agent gets back exactly what to fix.**
 
-<!-- Screenshot goes here: ![A handcheck page with the ticket on the left and the current step on the right](docs/screenshot.png) -->
+![A handcheck page with the ticket on the left and the current step on the right](docs/screenshot.png)
 
 ## Why
 
