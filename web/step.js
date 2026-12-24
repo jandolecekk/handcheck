@@ -12,6 +12,7 @@ import { SHOT_LIMIT, SHOT_TYPES } from "./shots.js";
  * @typedef {object} StepActions
  * @property {(verdict: Verdict) => void} mark
  * @property {() => void} takeBack
+ * @property {() => void} stay
  * @property {(text: string) => void} write
  * @property {() => void} previous
  * @property {() => void} next
@@ -71,6 +72,7 @@ export class StepView {
     this.heading = h("h2", { tabindex: -1 }, step.title);
     this.#note = h("textarea", { rows: 2, id: "note", "aria-keyshortcuts": "n", spellcheck: "true" });
     this.#note.value = draft.note;
+    this.#note.addEventListener("focus", actions.stay);
     this.#note.addEventListener("input", () => {
       this.#grow();
       actions.write(this.#note.value);
@@ -81,7 +83,10 @@ export class StepView {
       actions.addShots([...picker.files ?? []]);
       picker.value = "";
     });
-    this.#add = button({ class: "quiet" }, () => picker.click(), t.addShot);
+    this.#add = button({ class: "quiet" }, () => {
+      actions.stay();
+      picker.click();
+    }, t.addShot);
     this.#hint = h("span", { class: "hint" }, t.pasteHint);
     this.#takeBack = button({ class: "quiet" }, actions.takeBack, t.takeBack);
 

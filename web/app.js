@@ -90,12 +90,12 @@ function showHelp() {
     [h("dt", {}, ...names.map((name) => h("kbd", {}, name))), h("dd", {}, text)])));
 }
 
-/** A lone stub with a message, for when there is no ticket. @param {() => { title: string, text?: string, again?: boolean }} words */
-function notice(words) {
+/** A lone stub with a message, for when there is no ticket. @param {() => { title: string, text?: string, again?: boolean }} words @param {string} [kind] */
+function notice(words, kind = "") {
   redraw = () => {
     const { title, text, again } = words();
     const paper = svg("path", { class: "paper" });
-    const stub = h("main", { class: "notice" }, svg("svg", { class: "art", "aria-hidden": "true" }, paper),
+    const stub = h("main", { class: `notice ${kind}` }, svg("svg", { class: "art", "aria-hidden": "true" }, paper),
       h("h1", {}, title), text && h("p", {}, text), again && button({ class: "send" }, () => location.reload(), t.retry));
     root.replaceChildren(top(), stub);
     const cut = () => set(paper, { d: piece(stub.offsetWidth, stub.offsetHeight, { top: "torn", bottom: "torn" }) });
@@ -190,8 +190,9 @@ function open(session, api) {
         write: (note) => change(step.id, { note }),
         previous: () => go(current - 1),
         next: () => go(current + 1),
-        addShots,
-        removeShot,
+        stay,
+        addShots: (files) => addShots(step.id, files),
+        removeShot: (shot) => removeShot(step.id, shot),
         retryShot: async (shot) => { if (await shots.retry(step.id, shot)) say(t.shotAdded); },
         enlarge: (url, label) => dialog("picture", label, h("img", { src: url, alt: label })),
       });
@@ -205,11 +206,16 @@ function open(session, api) {
     ticket.update(verdicts(), current, false);
   }
 
+  /** Calls off the move to the next step: the person has turned to something on this one. */
+  function stay() {
+    clearTimeout(moving);
+    moving = undefined;
+  }
+
   /** @param {number} index */
   function go(index) {
     if (over || index < 0 || index > steps.length) return;
-    clearTimeout(moving);
-    moving = undefined;
+    stay();
     void saver.flush();
     current = index;
     draw();
@@ -233,8 +239,7 @@ function open(session, api) {
     const again = draftOf(id).verdict === verdict;
     // A key held or hit twice must not run into the next step.
     if (again && moving) return;
-    clearTimeout(moving);
-    moving = undefined;
+    stay();
     if (!again) {
       change(id, { verdict }, true);
       void ticket.punch(current, verdict);
@@ -252,8 +257,7 @@ function open(session, api) {
 
   function takeBack() {
     if (over || !view) return;
-    clearTimeout(moving);
-    moving = undefined;
+    stay();
     const { id, title } = steps[current];
     change(id, { verdict: null }, true);
     ticket.update(verdicts(), current, false);
@@ -262,13 +266,10 @@ function open(session, api) {
     say(t.takenBack(title));
   }
 
-  /** @param {Iterable<Blob>} files */
-  function addShots(files) {
+  /** @param {string} id @param {Iterable<Blob>} files */
+  function addShots(id, files) {
     if (over || !view) return;
-    // The picture belongs to the step on show, so that step has to stay.
-    clearTimeout(moving);
-    moving = undefined;
-    const { id } = steps[current];
+    stay();
     for (const file of files) {
       const why = problem(file, shots.of(id).length);
       if (why) warn(t[why]);
@@ -277,11 +278,11 @@ function open(session, api) {
     view.showShots();
   }
 
-  /** @param {import("./shots.js").Shot} shot */
-  async function removeShot(shot) {
-    if (await shots.remove(steps[current].id, shot)) {
+  /** @param {string} id @param {import("./shots.js").Shot} shot */
+  async function removeShot(id, shot) {
+    if (await shots.remove(id, shot)) {
       say(t.shotRemoved);
-      view?.focusAdd();
+      if (steps[current]?.id === id) view?.focusAdd();
     } else warn(t.shotNotRemoved);
   }
 
@@ -368,11 +369,8 @@ function open(session, api) {
       if (!event.repeat) decide(verdict);
     } else if (key === "j" || key === "arrowright") go(current + 1);
     else if (key === "k" || key === "arrowleft") go(current - 1);
-    else if (key === "n" && view) {
-      clearTimeout(moving);
-      moving = undefined;
-      view.focusNote();
-    } else if (key === "?") showHelp();
+    else if (key === "n" && view) view.focusNote();
+    else if (key === "?") showHelp();
     else return;
     event.preventDefault();
   });
@@ -383,7 +381,7 @@ function open(session, api) {
     const files = images(event.clipboardData);
     if (!files.length || !view || over) return;
     event.preventDefault();
-    addShots(files);
+    addShots(steps[current].id, files);
   });
   const dragging = (/** @type {DragEvent} */ event) => event.dataTransfer?.types.includes("Files");
   addEventListener("dragover", (event) => {
@@ -396,7 +394,7 @@ function open(session, api) {
     if (!dragging(event)) return;
     event.preventDefault();
     set(main, { "data-drop": null });
-    addShots(images(event.dataTransfer));
+    if (view) addShots(steps[current].id, images(event.dataTransfer));
   });
 
   document.addEventListener("visibilitychange", () => { if (document.hidden && !over) void saver.flush(); });
@@ -404,7 +402,8 @@ function open(session, api) {
     if (!over) for (const [id, draft] of saver.unsaved()) void api.save(id, draft, true).catch(() => {});
   });
   addEventListener("beforeunload", (event) => {
-    if (!over && (saver.unsaved().length || shots.unsaved)) event.preventDefault();
+    // A text that is only waiting for its turn goes out with pagehide; ask only when it could be lost.
+    if (!over && (saver.failing || shots.unsaved)) event.preventDefault();
   });
 }
 
@@ -424,7 +423,7 @@ async function start() {
   speak(language);
   const key = decodeURIComponent(location.hash.slice(1));
   if (!key) return notice(() => ({ title: t.noKey, text: t.noKeyText }));
-  notice(() => ({ title: t.loading }));
+  notice(() => ({ title: t.loading }), "loading");
   const api = createClient(key);
   try {
     const session = await api.session();
