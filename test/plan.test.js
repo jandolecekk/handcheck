@@ -51,7 +51,7 @@ test("reports every problem at once, each with its path", () => {
       "title: missing",
       'language: must be "en" or "cs"',
       "titel: unknown field",
-      "steps[0].id: must be 1 to 64 lowercase letters, digits or dashes",
+      "steps[0].id: must be 1 to 64 lowercase letters, digits or dashes, with no dash at either end",
       "steps[0].title: is empty",
       "steps[0].expect: must be text",
       "steps[0].do: is empty",
@@ -80,7 +80,10 @@ test("keeps to the limits", () => {
   assert.deepEqual(problems(plan([step("a", { expect: "x".repeat(2001) })])), [
     "steps[0].expect: is longer than 2000 characters",
   ]);
-  assert.equal(problems(plan(["a".repeat(65)]))?.length, 1);
+  for (const id of ["a".repeat(65), "", "-x", "x-", "-"]) assert.equal(problems(plan([id]))?.length, 1, id);
+  const actions = (/** @type {number} */ n) => plan([step("a", { do: Array(n).fill("x") })]);
+  assert.equal(problems(actions(50)), null);
+  assert.deepEqual(problems(actions(51)), ["steps[0].do: has more than 50 items"]);
 });
 
 test("is not fooled by names every object has", () => {
@@ -103,6 +106,15 @@ test("says what is wrong with a plan file", () => {
   assert.throws(() => readPlan(file), /is not valid JSON/);
   writeFileSync(file, '{ "title": "T" }');
   assert.throws(() => readPlan(file), /has 1 problem\(s\):\n {2}steps: missing/);
+});
+
+test("a hopeless plan does not flood the terminal", () => {
+  const file = path.join(tempDir(), "plan.json");
+  writeFileSync(file, JSON.stringify({ title: "T", steps: Array(200_000).fill({ ["x".repeat(500)]: 1 }) }));
+  assert.throws(
+    () => readPlan(file),
+    (error) => error instanceof PlanError && error.message.split("\n").length === 52 && /\n {2}and \d+ more$/.test(error.message) && error.message.length < 10_000,
+  );
 });
 
 test("names the state folder after the plan file", () => {

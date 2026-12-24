@@ -5,7 +5,9 @@ import { codeOf } from "./files.js";
 
 const MAX_STEPS = 100;
 const MAX_TEXT = 2000;
-const STEP_ID = /^[a-z0-9-]{1,64}$/;
+const MAX_ACTIONS = 50;
+const MAX_REPORTED = 50;
+const STEP_ID = /^(?!-)[a-z0-9-]{1,64}(?<!-)$/;
 
 /** @typedef {(value: unknown) => string | null} Rule  Returns what is wrong, or null. */
 
@@ -28,7 +30,7 @@ const webAddress = (value) => {
 const stepId = (value) =>
   typeof value === "string" && STEP_ID.test(value)
     ? null
-    : "must be 1 to 64 lowercase letters, digits or dashes";
+    : "must be 1 to 64 lowercase letters, digits or dashes, with no dash at either end";
 
 /** @type {Rule} */
 const language = (value) => (value === "en" || value === "cs" ? null : 'must be "en" or "cs"');
@@ -78,7 +80,7 @@ export function validatePlan(data) {
     if (steps.length < 1 || steps.length > MAX_STEPS) problems.push(`steps: must have 1 to ${MAX_STEPS} steps`);
     /** @type {Map<string, number>} */
     const seen = new Map();
-    for (const [i, step] of steps.entries()) {
+    for (const [i, step] of steps.slice(0, MAX_STEPS).entries()) {
       const path = `steps[${i}]`;
       if (!isObject(step)) {
         problems.push(`${path}: must be an object`);
@@ -116,7 +118,7 @@ function checkFields(object, fields, prefix, problems) {
     if (problem) problems.push(`${prefix}${name}: ${problem}`);
   }
   for (const name of Object.keys(object)) {
-    if (!fields.has(name)) problems.push(`${prefix}${name}: unknown field`);
+    if (!fields.has(name)) problems.push(`${prefix}${name.slice(0, 100)}: unknown field`);
   }
 }
 
@@ -128,7 +130,8 @@ function checkActions(value, path, problems) {
     return;
   }
   if (!value.length) problems.push(`${path}: is empty`);
-  for (const [i, action] of value.entries()) {
+  if (value.length > MAX_ACTIONS) problems.push(`${path}: has more than ${MAX_ACTIONS} items`);
+  for (const [i, action] of value.slice(0, MAX_ACTIONS).entries()) {
     const problem = text(action);
     if (problem) problems.push(`${path}[${i}]: ${problem}`);
   }
@@ -158,7 +161,9 @@ export function readPlan(file) {
   }
   const { plan, problems } = validatePlan(data);
   if (plan) return plan;
-  throw new PlanError([`${file} has ${problems.length} problem(s):`, ...problems.map((line) => `  ${line}`)].join("\n"));
+  const lines = problems.slice(0, MAX_REPORTED).map((line) => `  ${line}`);
+  if (problems.length > MAX_REPORTED) lines.push(`  and ${problems.length - MAX_REPORTED} more`);
+  throw new PlanError([`${file} has ${problems.length} problem(s):`, ...lines].join("\n"));
 }
 
 /**

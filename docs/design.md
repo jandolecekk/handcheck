@@ -45,17 +45,17 @@ A skill such as [qa-hitl](https://github.com/solo-ist/prose/blob/HEAD/.claude/sk
 | `summary` | no | One or two sentences on what changed |
 | `language` | no | `en` or `cs`, the language the page starts in. The `--lang` option wins; the default is `en` |
 | `steps` | yes | 1 to 100 steps |
-| `id` | yes | Lowercase letters, digits and dashes, at most 64 characters, unique. Stays the same between rounds |
+| `id` | yes | Lowercase letters, digits and dashes (not at the start or end), at most 64 characters, unique. Stays the same between rounds |
 | `title` (step) | yes | The step in a few words |
 | `where` | no | The screen or place in the app |
 | `url`, `beforeUrl` | no | The new version and the old one. `http` or `https` only |
-| `do` | yes | A string or a list of strings: the actions, in order |
+| `do` | yes | A string or a list of at most 50 strings: the actions, in order |
 | `before` | no | What happened before the change |
 | `expect` | yes | What the person should see now |
 | `cleanup` | no | How to put things back |
 | `fix` | no | From round 2 on: what the agent changed since the last round |
 
-Validation reports every problem at once, each with its path (`steps[2].expect: missing`). An unknown field is an error, so a typo does not pass silently. Text fields are at most 2000 characters.
+Validation reports every problem at once (the first 50 are printed), each with its path (`steps[2].expect: missing`). An unknown field is an error, so a typo does not pass silently. Text fields are at most 2000 characters.
 
 ## Commands
 
