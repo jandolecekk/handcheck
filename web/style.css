@@ -237,6 +237,9 @@ main[data-drop]::after { content: attr(data-drop); position: absolute; inset: 0;
 
 /* Around */
 .notice { grid-column: 1 / -1; grid-row: 2 / -1; position: relative; isolation: isolate; justify-self: center; align-self: start; width: min(30rem, 100%); margin-top: 12vh; padding: 2.25rem 2rem; color: var(--ticket-ink); filter: drop-shadow(0 2px 2px var(--shade)); }
+/* Most tickets open at once, so the message waits a moment before it shows. */
+.notice.loading { animation: appear .01s .4s both; }
+@keyframes appear { from { visibility: hidden; } }
 .notice h1 { font-size: 2.25rem; line-height: 1.1; }
 .notice p { margin-top: .75rem; }
 .notice .send { margin-top: 1.25rem; background: var(--ticket-ink); color: var(--ticket); }
