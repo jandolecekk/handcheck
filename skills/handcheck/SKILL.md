@@ -84,10 +84,11 @@ A bad step, because nobody can tell what to press or what counts as working:
 
 ## If the command is missing
 
-If `handcheck --version` fails, show the person this command and ask before you run it:
+If `handcheck --version` fails, show the person these commands and ask before you run them:
 
 ```
-npm install -g github:jandolecekk/handcheck
+git clone https://github.com/jandolecekk/handcheck.git ~/.handcheck-app
+npm install -g ~/.handcheck-app
 ```
 
 It needs Node 22 or newer. If they do not want it, give them the same steps as a list in the chat.
