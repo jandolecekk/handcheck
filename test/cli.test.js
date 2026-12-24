@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -244,19 +244,24 @@ test("goes on after its process was killed", async (t) => {
 test("Ctrl+C keeps the answers", { skip: process.platform === "win32" && "a signal just kills there" }, async (t) => {
   const dir = project();
   const page = await open(t, dir);
-  await page.mark("a", "ok", "Kept");
+  await page.mark("a", "ok", "Kept\nsafe");
+  await page.api("POST", "/answers/a/shots", images.png);
+  await page.mark("b", "ok");
   page.child.kill("SIGINT");
   const { code, stdout, stderr } = await page.ended;
   assert.deepEqual([code, stdout], [130, ""]);
   assert.match(stderr, /The answers are kept/);
   const store = new Store(dir, "tea");
   assert.ok(!existsSync(store.lockPath));
-  assert.equal(store.load().rounds[0].answers.a.note, "Kept");
+  assert.equal(store.load().rounds[0].answers.a.note, "Kept\nsafe");
 
   rewrite(dir, plan([step("a", { expect: "Something else" }), "b"]));
-  const again = await open(t, dir);
-  assert.match(again.output.stderr, /unsent answers are gone: a/);
-  assert.deepEqual((await again.api("GET", "/session")).answers, {});
+  const again = await open(t, dir, "--also", "b");
+  assert.match(again.output.stderr, /Step a changed .* is gone, with its screenshots\.\n {2}Its note was: Kept \/ safe\n/);
+  assert.match(again.output.stderr, /need a new verdict, their notes and screenshots stay: b\n/);
+  assert.deepEqual(readdirSync(store.shotsDir), []);
+  const { answers } = await again.api("GET", "/session");
+  assert.deepEqual([Object.keys(answers), answers.b.verdict], [["b"], null]);
 });
 
 test("moves a damaged state aside and says so", async (t) => {

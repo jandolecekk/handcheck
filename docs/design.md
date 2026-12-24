@@ -112,8 +112,8 @@ A round is `{ "number", "startedAt", "sentAt": string | null, "commit": string |
 
 What `open` does:
 
-- **The last round was not sent:** it continues. If a step's text changed meanwhile, its answer is dropped, because it was given to a different text.
-- **The last round was sent:** a new round starts with the steps whose latest verdict is broken or missing, steps that are new, steps whose `where`, `url`, `do` or `expect` changed since they were marked, and those from `--also`. Skipped steps come back only with `--also` or `--all`.
+- **The last round was not sent:** it continues. If any text of a step changed meanwhile, its answer and screenshots are dropped, because they belong to a different text; its note is printed on stderr. New steps of the plan join the round and removed ones leave it. `--also` and `--all` add steps here too, and those that already had an unsent verdict need a new one; their notes and screenshots stay.
+- **The last round was sent:** a new round starts with the steps whose latest verdict is broken or missing, steps that are new, steps whose `where`, `url`, `do` or `expect` changed since they were marked, and those from `--also`. Skipped steps come back only with `--also` or `--all`, even when their text changed. A step that left the plan and came back with the same text keeps its OK.
 - **Nothing to check:** it says so on stderr, prints the results and exits with 0.
 
 ## Server

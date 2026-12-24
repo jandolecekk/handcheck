@@ -12,7 +12,7 @@ import { DamagedStateError } from "./store.js";
 import { say } from "./terminal.js";
 
 /** @import { Store } from "./store.js" */
-/** @import { Language, Plan, Results, Round } from "./types.js" */
+/** @import { Answer, Language, Plan, Results, Round } from "./types.js" */
 
 /** What `open` prints: the results with places on this computer. @typedef {Results & { record: string }} Outcome */
 
@@ -42,11 +42,15 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
     refuseOtherPlan(before, planPath, root);
     const version = versionReader(root, planPath);
     const opened = openRound(plan, before.rounds, { ...version(), now: new Date(), also, all });
-    const { rounds, round, dropped } = opened;
+    const { rounds, round, dropped, reopened } = opened;
     /** @type {import("./types.js").State} */
     const state = { version: 1, plan: planKey(planPath, root), rounds };
     store.save(state);
-    if (dropped.length) say(`These steps changed or left the plan, so their unsent answers are gone: ${dropped.join(", ")}`);
+    for (const { id, answer } of dropped) {
+      answer.shots.forEach((name) => store.removeShot(name));
+      say(droppedText(id, answer));
+    }
+    if (reopened.length) say(`These steps need a new verdict, their notes and screenshots stay: ${reopened.join(", ")}`);
 
     if (!round) {
       const results = buildResults(plan, rounds);
@@ -96,6 +100,13 @@ async function startOn(port, options) {
     if (codeOf(error) === "EACCES" && port) throw new Error(`Port ${port} is not allowed. Pick another --port or leave it out.`);
     throw error;
   }
+}
+
+/** The last chance to read what the person wrote. @param {string} id @param {Answer} answer */
+function droppedText(id, { note, shots }) {
+  const lines = [`Step ${id} changed or left the plan, so its unsent answer is gone${shots.length ? ", with its screenshots" : ""}.`];
+  if (note.trim()) lines.push(`  Its note was: ${note.trim().replace(/\s*\n\s*/g, " / ")}`);
+  return lines.join("\n");
 }
 
 /** @param {Results} results */

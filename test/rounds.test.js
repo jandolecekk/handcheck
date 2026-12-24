@@ -97,7 +97,7 @@ test("a sent round is followed by the next one with only the due steps", () => {
 
 test("there is no round when nothing is due", () => {
   const rounds = [round(1, ["a", "b"], { a: "ok", b: "skipped" })];
-  assert.deepEqual(openRound(plan(["a", "b"]), rounds, place), { rounds, round: null, continued: false, dropped: [] });
+  assert.deepEqual(openRound(plan(["a", "b"]), rounds, place), { rounds, round: null, continued: false, dropped: [], reopened: [] });
 });
 
 test("an unsent round goes on: it moves to the current commit, its answers keep theirs", () => {
@@ -113,7 +113,10 @@ test("an unsent answer is dropped when any text of its step changed", () => {
   const unsent = round(1, ["a", "b", "c"], { a: "ok", b: "ok", c: "ok" }, { sentAt: null });
   const opened = openRound(plan([step("a", { expect: "Other" }), step("b", { before: "New" }), "c"]), [unsent], place);
   assert.deepEqual(Object.keys(opened.round?.answers ?? {}), ["c"]);
-  assert.deepEqual(opened.dropped, ["a", "b"]);
+  assert.deepEqual(opened.dropped, [
+    { id: "a", answer: unsent.answers.a },
+    { id: "b", answer: unsent.answers.b },
+  ]);
   assert.equal(opened.round?.steps[0].expect, "Other");
   assert.equal(Object.keys(unsent.answers).length, 3, "the input stays as it was");
 });
@@ -124,7 +127,7 @@ test("an unsent round takes in new steps and lets go of removed ones", () => {
   const opened = openRound(plan(["new", "a", "c"]), [first, unsent], place);
   assert.equal(opened.round?.number, 2);
   assert.deepEqual(opened.round?.steps.map(({ id }) => id), ["new", "a"]);
-  assert.deepEqual(opened.dropped, ["b"]);
+  assert.deepEqual(opened.dropped.map(({ id }) => id), ["b"]);
 });
 
 test("--also and --all add to an unsent round too", () => {
@@ -135,6 +138,19 @@ test("--also and --all add to an unsent round too", () => {
   assert.deepEqual(ids({}), ["a"]);
   assert.deepEqual(ids({ also: ["b"] }), ["a", "b"]);
   assert.deepEqual(ids({ all: true }), ["a", "b", "c"]);
+});
+
+test("asking for a step again clears its unsent verdict and keeps the rest", () => {
+  const given = { a: answer("ok", { note: "Fine", shots: ["a.png"] }), b: answer("ok"), c: answer(null, { note: "Hm" }) };
+  const rounds = [round(1, ["a", "b", "c"], given, { sentAt: null })];
+  const one = openRound(plan(["a", "b", "c"]), rounds, { ...place, also: ["a"] });
+  assert.deepEqual(one.reopened, ["a"]);
+  assert.deepEqual(one.round?.answers.a, { ...given.a, verdict: null, commit: null });
+  assert.deepEqual(one.round?.answers.b, given.b);
+  const all = openRound(plan(["a", "b", "c"]), rounds, { ...place, all: true });
+  assert.deepEqual(all.reopened, ["a", "b"]);
+  assert.deepEqual(all.round?.answers.c, given.c);
+  assert.equal(rounds[0].answers.a.verdict, "ok", "the input stays as it was");
 });
 
 test("an unsent round disappears when its last step left the plan", () => {

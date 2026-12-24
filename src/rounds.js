@@ -51,7 +51,8 @@ export function dueSteps(plan, rounds, { also = [], all = false } = {}) {
  * @property {Round[]} rounds  All rounds, the open one last.
  * @property {Round | null} round  The open round, or null when there is nothing to check.
  * @property {boolean} continued
- * @property {string[]} dropped  Steps whose unsent answer is gone, because the step changed or left the plan.
+ * @property {{ id: string, answer: Answer }[]} dropped  Unsent answers to steps that changed or left the plan.
+ * @property {string[]} reopened  Steps that lost their unsent verdict, because they were asked for again.
  */
 
 /**
@@ -72,17 +73,26 @@ export function openRound(plan, rounds, { now, commit, dirty, also, all }) {
 
   /** @type {Round["answers"]} */
   const answers = Object.create(null);
-  /** @type {string[]} */
+  /** @type {Opened["dropped"]} */
   const dropped = [];
+  /** @type {string[]} */
+  const reopened = [];
   for (const [id, answer] of Object.entries(unsent?.answers ?? {})) {
     const before = unsent?.steps.find((step) => step.id === id);
     const after = steps.find((step) => step.id === id);
-    if (before && after && sameText(before, after)) answers[id] = answer;
-    else dropped.push(id);
+    if (!before || !after || !sameText(before, after)) {
+      dropped.push({ id, answer });
+    } else if (answer.verdict && (all || also?.includes(id))) {
+      // Whoever asks for a step again wants a new verdict, not the one from before the fix.
+      answers[id] = { ...answer, verdict: null, commit: null, dirty: false };
+      reopened.push(id);
+    } else {
+      answers[id] = answer;
+    }
   }
 
   const continued = unsent !== null;
-  if (!steps.length) return { rounds: earlier, round: null, continued, dropped };
+  if (!steps.length) return { rounds: earlier, round: null, continued, dropped, reopened };
 
   const round = {
     number: unsent?.number ?? (last?.number ?? 0) + 1,
@@ -93,7 +103,7 @@ export function openRound(plan, rounds, { now, commit, dirty, also, all }) {
     steps,
     answers,
   };
-  return { rounds: [...earlier, round], round, continued, dropped };
+  return { rounds: [...earlier, round], round, continued, dropped, reopened };
 }
 
 /** @param {Step} a @param {Step} b */
