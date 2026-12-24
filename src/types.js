@@ -55,10 +55,10 @@
  * @property {boolean} done
  * @property {{ ok: number, broken: number, skipped: number, unchecked: number }} counts
  * @property {{ id: string, title: string, expect: string, note: string, shots: string[] }[]} broken
- * @property {{ id: string, title: string, note: string }[]} skipped
- * @property {{ id: string, title: string, note: string }[]} unchecked
+ * @property {{ id: string, title: string, note: string, shots: string[] }[]} skipped
+ * @property {{ id: string, title: string, note: string, shots: string[] }[]} unchecked
  * @property {string[]} ok
- * @property {{ id: string, note: string }[]} [okNotes]
+ * @property {{ id: string, note: string, shots: string[] }[]} [okNotes]  Only the steps with a note or a screenshot.
  */
 
 /**
@@ -71,7 +71,7 @@
  * @property {boolean} dirty
  * @property {Step[]} steps
  * @property {Record<string, Answer>} answers
- * @property {Record<string, { round: number, verdict: Verdict, note: string, shots: string[] }>} previous
+ * @property {Record<string, { round: number, verdict: Verdict | null, note: string, shots: string[] }>} previous
  * @property {{ id: string, title: string, round: number }[]} passed
  */
 

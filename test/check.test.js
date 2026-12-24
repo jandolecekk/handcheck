@@ -46,6 +46,16 @@ test("the session has what the page needs", () => {
   });
 });
 
+test("shows a note that was sent without a verdict", () => {
+  const { check } = open(plan(["a"]), [
+    round(1, ["a"], { a: "broken" }),
+    round(2, ["a"], { a: answer(null, { note: "Which button?" }) }),
+    round(3, ["a"], {}),
+    round(4, ["a"], {}, unsent),
+  ]);
+  assert.deepEqual({ ...check.session().previous.a }, { round: 2, verdict: null, note: "Which button?", shots: [] });
+});
+
 test("saves an answer to the disk right away", () => {
   /** @type {string} */
   const id = "constructor";
@@ -163,7 +173,7 @@ test("sends once and then nothing can change", () => {
   check.setAnswer("a", { verdict: "broken", note: "No" });
   const results = check.send();
   assert.deepEqual(results.broken[0].shots, [name]);
-  assert.deepEqual(results.unchecked, [{ id: "b", title: "Title of b", note: "" }]);
+  assert.deepEqual(results.unchecked, [{ id: "b", title: "Title of b", note: "", shots: [] }]);
   assert.ok(saved().sentAt);
   assert.throws(() => check.send(), refusal(409));
   assert.throws(() => check.setAnswer("a", { verdict: "ok", note: "" }), refusal(409));

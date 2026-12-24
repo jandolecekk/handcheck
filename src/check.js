@@ -55,7 +55,7 @@ export class Check {
       if (round === this.#round) continue;
       for (const id of here) {
         const answer = answerOf(round, id);
-        if (!answer?.verdict) continue;
+        if (!answer || (!answer.verdict && !answer.note && !answer.shots.length)) continue;
         previous[id] = { round: round.number, verdict: answer.verdict, note: answer.note, shots: answer.shots };
       }
     }

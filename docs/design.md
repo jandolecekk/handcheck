@@ -84,14 +84,14 @@ Exit codes: `0` results were sent or there is nothing left to check, `1` somethi
   "broken": [
     { "id": "switch-language", "title": "Switch the language", "expect": "…", "note": "The footer stayed in English", "shots": ["/absolute/path/shot.png"] }
   ],
-  "skipped": [{ "id": "…", "title": "…", "note": "" }],
+  "skipped": [{ "id": "…", "title": "…", "note": "", "shots": [] }],
   "unchecked": [],
   "ok": ["…"],
   "record": "/absolute/path/record.md"
 }
 ```
 
-`counts`, `broken`, `skipped`, `unchecked` and `ok` describe the latest verdict of **every** step of the plan, not only of this round. `done` is true when every step is OK. An OK note is kept in the record; `ok` in the output is a list of ids, plus `okNotes: [{ id, note }]` when there are any.
+`counts`, `broken`, `skipped`, `unchecked` and `ok` describe the latest verdict of **every** step of the plan, not only of this round. `done` is true when every step is OK. An OK note is kept in the record; `ok` in the output is a list of ids, plus `okNotes: [{ id, note, shots }]` for those with a note or a screenshot. The items of `unchecked` look like those of `skipped`.
 
 ## Rounds
 
@@ -135,7 +135,7 @@ Node's own `http`, on 127.0.0.1 only.
 | `DELETE /api/answers/:id/shots/:name` | | `{ "answer": Answer }` |
 | `POST /api/send` | | `{ "results": Results }`, then the server closes |
 
-`Session` is `{ "title", "summary", "language", "round", "commit", "dirty", "steps": [Step], "answers": { [id]: Answer }, "previous": { [id]: { "round", "verdict", "note", "shots" } }, "passed": [{ "id", "title", "round" }] }`. `previous` holds the last sent answer to each step of this round. `passed` lists the steps that are OK from earlier rounds and are not in this one. In a `Session`, `do` is always a list and missing optional fields are left out.
+`Session` is `{ "title", "summary", "language", "round", "commit", "dirty", "steps": [Step], "answers": { [id]: Answer }, "previous": { [id]: { "round", "verdict", "note", "shots" } }, "passed": [{ "id", "title", "round" }] }`. `previous` holds the last sent answer to each step of this round; its `verdict` is `null` when the person left only a note or a screenshot. `passed` lists the steps that are OK from earlier rounds and are not in this one. In a `Session`, `do` is always a list and missing optional fields are left out.
 
 `Results` is what `open` prints, without `record` and with `shots` as names, because the page needs no paths.
 

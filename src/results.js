@@ -37,25 +37,38 @@ export function buildResults(plan, rounds) {
   const list = (verdict) =>
     all
       .filter((one) => one.verdict === verdict)
-      .map(({ step, answer }) => ({ id: step.id, title: step.title, note: answer?.note ?? "", step, answer }));
-  const short = (/** @type {ReturnType<typeof list>[number]} */ { id, title, note }) => ({ id, title, note });
-  const okNotes = list("ok").flatMap(({ id, note }) => (note ? [{ id, note }] : []));
+      .map(({ step, answer }) => ({ step, note: answer?.note ?? "", shots: answer?.shots ?? [] }));
+  const ok = list("ok");
+  const okNotes = ok.filter(({ note, shots }) => note || shots.length).map(({ step, ...rest }) => ({ id: step.id, ...rest }));
 
   return {
     title: plan.title,
     round: sentRounds(rounds).at(-1)?.number ?? 0,
     done: counts.ok === plan.steps.length,
     counts,
-    broken: list("broken").map(({ step, answer, ...one }) => ({
-      id: one.id,
-      title: one.title,
-      expect: step.expect,
-      note: one.note,
-      shots: answer?.shots ?? [],
-    })),
-    skipped: list("skipped").map(short),
-    unchecked: list("unchecked").map(short),
-    ok: list("ok").map(({ id }) => id),
+    broken: list("broken").map(({ step, ...rest }) => ({ id: step.id, title: step.title, expect: step.expect, ...rest })),
+    skipped: list("skipped").map(({ step, ...rest }) => ({ id: step.id, title: step.title, ...rest })),
+    unchecked: list("unchecked").map(({ step, ...rest }) => ({ id: step.id, title: step.title, ...rest })),
+    ok: ok.map(({ step }) => step.id),
     ...(okNotes.length ? { okNotes } : {}),
+  };
+}
+
+/**
+ * The same results with whole paths instead of the names of screenshots.
+ * @param {Results} results
+ * @param {(name: string) => string} place
+ * @returns {Results}
+ */
+export function withShotPaths(results, place) {
+  /** @template {{ shots: string[] }} T @param {T[]} list */
+  const placed = (list) => list.map((one) => ({ ...one, shots: one.shots.map(place) }));
+  const { broken, skipped, unchecked, okNotes } = results;
+  return {
+    ...results,
+    broken: placed(broken),
+    skipped: placed(skipped),
+    unchecked: placed(unchecked),
+    ...(okNotes ? { okNotes: placed(okNotes) } : {}),
   };
 }

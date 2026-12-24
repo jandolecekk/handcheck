@@ -184,7 +184,7 @@ test("goes through two rounds until everything is OK", async (t) => {
     { id: "b", title: "Title of b", expect: "Expect b", note: "No sound", shots: [store.shotPath(name)] },
   ]);
   assert.deepEqual(readFileSync(printed.broken[0].shots[0]), images.png);
-  assert.deepEqual([printed.round, printed.done, printed.ok, printed.okNotes], [1, false, ["a"], [{ id: "a", note: "Nice" }]]);
+  assert.deepEqual([printed.round, printed.done, printed.ok, printed.okNotes], [1, false, ["a"], [{ id: "a", note: "Nice", shots: [] }]]);
   assert.equal(printed.record, store.recordPath);
   assert.match(readFileSync(printed.record, "utf8"), /## Round 1/);
   assert.ok(!existsSync(store.lockPath));

@@ -5,7 +5,7 @@ import { versionReader } from "./git.js";
 import { acquireLock } from "./lock.js";
 import { findStore, planKey, refuseOtherPlan } from "./place.js";
 import { buildRecord } from "./record.js";
-import { buildResults } from "./results.js";
+import { buildResults, withShotPaths } from "./results.js";
 import { openRound } from "./rounds.js";
 import { startServer } from "./server.js";
 import { DamagedStateError } from "./store.js";
@@ -124,8 +124,7 @@ function finish(store, plan, rounds, results) {
     // The results are safe in the state, so this is no reason to hold them back.
     say(`The record could not be written (${codeOf(error)}). Run handcheck record to print it.`);
   }
-  const broken = results.broken.map((step) => ({ ...step, shots: step.shots.map((name) => store.shotPath(name)) }));
-  return { ...results, broken, record: store.recordPath };
+  return { ...withShotPaths(results, (name) => store.shotPath(name)), record: store.recordPath };
 }
 
 /** Turns the first Ctrl+C into a tidy end. The second one works as usual, in case the tidy end hangs. */
