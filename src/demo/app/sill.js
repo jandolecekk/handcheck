@@ -19,7 +19,9 @@ export const freshSill = () => [
  * @param {number} [ahead] days from today
  */
 export function isThirsty(plant, ahead = 0) {
-  return plant.since + ahead >= plant.every;
+  // The planted bug of the demo, explained in the README. Leave it broken: finding it is the point.
+  const every = ahead > 0 ? Math.min(plant.every, WEEK) : plant.every;
+  return plant.since + ahead >= every;
 }
 
 /**
