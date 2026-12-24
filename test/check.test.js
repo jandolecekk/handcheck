@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { Check, Refusal } from "../src/check.js";
 import { Store } from "../src/store.js";
+import { images } from "./helpers/images.js";
 import { plan, step } from "./helpers/plans.js";
 import { answer, round } from "./helpers/rounds.js";
 import { tempDir } from "./helpers/temp.js";
@@ -75,4 +77,58 @@ test("an answer that could not be saved is not kept in memory either", (t) => {
   });
   assert.throws(() => check.setAnswer("a", { verdict: "ok", note: "" }), /disk full/);
   assert.deepEqual(Object.keys(check.session().answers), []);
+});
+
+test("keeps screenshots next to the answer", (t) => {
+  const { check, store, saved } = open(t, plan(["a"]), [round(1, ["a"], {}, unsent)]);
+  const first = check.addShot("a", images.png);
+  assert.match(first.name, /^r1-a-[0-9a-f]{8}\.png$/);
+  assert.deepEqual(first.answer.shots, [first.name]);
+  assert.equal(first.answer.verdict, null);
+
+  check.setAnswer("a", { verdict: "broken", note: "See the picture" });
+  const second = check.addShot("a", images.jpg);
+  assert.deepEqual({ ...second.answer, at: "" }, {
+    verdict: "broken",
+    note: "See the picture",
+    shots: [first.name, second.name],
+    at: "",
+  });
+  assert.deepEqual(readFileSync(store.shotPath(first.name)), images.png);
+  assert.deepEqual(check.findShot(second.name), { file: store.shotPath(second.name), type: "image/jpeg" });
+
+  assert.deepEqual(check.removeShot("a", first.name).shots, [second.name]);
+  assert.ok(!existsSync(store.shotPath(first.name)));
+  assert.deepEqual(saved().answers.a.shots, [second.name]);
+  assert.throws(() => check.removeShot("a", first.name), refusal(404));
+});
+
+test("refuses other files and too many pictures", (t) => {
+  const { check, store } = open(t, plan(["a"]), [round(1, ["a"], {}, unsent)]);
+  assert.throws(() => check.addShot("a", Buffer.from("<svg/>")), refusal(415));
+  assert.throws(() => check.addShot("b", images.png), refusal(404));
+  for (let i = 0; i < 10; i++) check.addShot("a", images.gif);
+  assert.throws(() => check.addShot("a", images.gif), refusal(400));
+  assert.equal(readdirSync(store.shotsDir).length, 10);
+});
+
+test("finds only screenshots it knows, from any round", (t) => {
+  const { check } = open(t, plan(["a"]), [
+    round(1, ["a"], { a: answer("broken", { shots: ["r1-a-1.webp"] }) }),
+    round(2, ["a"], {}, unsent),
+  ]);
+  assert.equal(check.findShot("r1-a-1.webp").type, "image/webp");
+  for (const name of ["r1-a-2.webp", "../state.json", "state.json", ""]) {
+    assert.throws(() => check.findShot(name), refusal(404), name);
+  }
+  assert.throws(() => check.removeShot("a", "r1-a-1.webp"), refusal(404), "an earlier round stays as it was");
+});
+
+test("a screenshot whose answer could not be saved leaves no file", (t) => {
+  const { check, store } = open(t, plan(["a"]), [round(1, ["a"], {}, unsent)]);
+  t.mock.method(store, "save", () => {
+    throw new Error("disk full");
+  });
+  assert.throws(() => check.addShot("a", images.png), /disk full/);
+  assert.deepEqual(readdirSync(store.shotsDir), []);
 });

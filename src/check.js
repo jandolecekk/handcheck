@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { IMAGE_TYPES, imageKind } from "./images.js";
 import { standings } from "./results.js";
 import { answerOf, sentRounds } from "./rounds.js";
 
@@ -5,6 +7,7 @@ import { answerOf, sentRounds } from "./rounds.js";
 /** @import { Store } from "./store.js" */
 
 const MAX_NOTE = 5000;
+const MAX_SHOTS = 10;
 
 /** A request that cannot be done. The page shows the message to the person. */
 export class Refusal extends Error {
@@ -81,6 +84,39 @@ export class Check {
     if (typeof note !== "string") throw new Refusal(400, "The note must be text.");
     if (note.length > MAX_NOTE) throw new Refusal(400, `The note is longer than ${MAX_NOTE} characters.`);
     return this.#save(id, { verdict, note, shots });
+  }
+
+  /** @param {string} id @param {Uint8Array} bytes @returns {{ answer: Answer, name: string }} */
+  addShot(id, bytes) {
+    const { verdict, note, shots } = this.#current(id);
+    const kind = imageKind(bytes);
+    if (!kind) throw new Refusal(415, "Only PNG, JPEG, WebP and GIF pictures can be added.");
+    if (shots.length >= MAX_SHOTS) throw new Refusal(400, `A step can have at most ${MAX_SHOTS} screenshots.`);
+    const name = `r${this.#round.number}-${id}-${randomBytes(4).toString("hex")}.${kind}`;
+    this.#store.addShot(name, bytes);
+    try {
+      return { answer: this.#save(id, { verdict, note, shots: [...shots, name] }), name };
+    } catch (error) {
+      this.#store.removeShot(name);
+      throw error;
+    }
+  }
+
+  /** @param {string} id @param {string} name @returns {Answer} */
+  removeShot(id, name) {
+    const { verdict, note, shots } = this.#current(id);
+    if (!shots.includes(name)) throw new Refusal(404, "There is no such screenshot.");
+    const answer = this.#save(id, { verdict, note, shots: shots.filter((one) => one !== name) });
+    this.#store.removeShot(name);
+    return answer;
+  }
+
+  /** Finds a screenshot by a name from a request. Only names in the state count. @param {string} name */
+  findShot(name) {
+    const known = this.#state.rounds.some((round) => Object.values(round.answers).some(({ shots }) => shots.includes(name)));
+    if (!known) throw new Refusal(404, "There is no such screenshot.");
+    const kind = /** @type {keyof typeof IMAGE_TYPES} */ (name.slice(name.lastIndexOf(".") + 1));
+    return { file: this.#store.shotPath(name), type: IMAGE_TYPES[kind] };
   }
 
   /** What is saved for a step now. @param {string} id @returns {Omit<Answer, "at">} */
