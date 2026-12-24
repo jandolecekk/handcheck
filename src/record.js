@@ -1,7 +1,7 @@
 import { answerOf, sentRounds } from "./rounds.js";
 import { countVerdicts, standings } from "./results.js";
 
-/** @import { Plan, Round, Step } from "./types.js" */
+/** @import { Plan, Round, Step, Version } from "./types.js" */
 
 const LABELS = { ok: "OK", broken: "Broken", skipped: "Skipped", unchecked: "Not checked" };
 
@@ -27,12 +27,12 @@ export function buildRecord(plan, rounds) {
     "| Step | Result | Round | Commit |",
     "|---|---|---|---|",
     ...all.map(
-      ({ step, verdict, round }) =>
-        `| ${inline(step.title)} | ${LABELS[verdict]} | ${round?.number ?? ""} | ${round ? commitOf(round) : ""} |`,
+      ({ step, verdict, round, answer }) =>
+        `| ${inline(step.title)} | ${LABELS[verdict]} | ${round?.number ?? ""} | ${round && answer ? versionText(answer) : ""} |`,
     ),
   );
   for (const round of sent) {
-    lines.push("", `## Round ${round.number}`, "", `${day(round.sentAt ?? round.startedAt)}, ${commitOf(round)}`, "");
+    lines.push("", `## Round ${round.number}`, "", day(round.sentAt ?? round.startedAt), "");
     for (const step of round.steps) lines.push(...describe(round, step));
   }
   return `${lines.join("\n")}\n`;
@@ -41,7 +41,8 @@ export function buildRecord(plan, rounds) {
 /** @param {Round} round @param {Step} step */
 function describe(round, step) {
   const answer = answerOf(round, step.id);
-  const lines = [`- **${LABELS[answer?.verdict ?? "unchecked"]}**: ${inline(step.title)}`];
+  const verdict = answer?.verdict ? `**${LABELS[answer.verdict]}** on ${versionText(answer)}` : `**${LABELS.unchecked}**`;
+  const lines = [`- ${verdict}: ${inline(step.title)}`];
   if (step.where) lines.push(`  - Where: ${inline(step.where)}`);
   lines.push(`  - Expected: ${inline(step.expect)}`);
   if (step.fix) lines.push(`  - Fixed before this round: ${inline(step.fix)}`);
@@ -50,9 +51,9 @@ function describe(round, step) {
   return lines;
 }
 
-/** @param {Round} round */
-function commitOf({ commit, dirty }) {
-  if (!commit) return dirty ? "nothing committed yet" : "no commit";
+/** @param {Version} version */
+function versionText({ commit, dirty }) {
+  if (!commit) return dirty ? "no commit, with uncommitted changes" : "no commit";
   return `\`${commit}\`${dirty ? " with uncommitted changes" : ""}`;
 }
 

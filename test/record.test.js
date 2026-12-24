@@ -7,7 +7,7 @@ import { answer, round } from "./helpers/rounds.js";
 test("shows what passed, in which round and on which commit", () => {
   const steps = [step("a", { where: "Home" }), "b", "c"];
   const record = buildRecord(plan([step("a", { where: "Home" }), step("b", { fix: "Saved first" }), "c"], { summary: "It rings." }), [
-    round(1, steps, { a: "ok", b: answer("broken", { note: "No sound\nat all", shots: ["r1-b-1.png"] }) }),
+    round(1, steps, { a: "ok", b: answer("broken", { note: "No sound\nat all", shots: ["r1-b-1.png"], commit: "c2c2c2", dirty: true }) }),
     round(2, [step("b", { fix: "Saved first" }), "c"], { b: "ok" }, { dirty: true }),
     round(3, ["c"], { c: "ok" }, { sentAt: null }),
   ]);
@@ -27,12 +27,12 @@ It rings.
 
 ## Round 1
 
-2026-01-01 10:30 UTC, \`abc0001\`
+2026-01-01 10:30 UTC
 
-- **OK**: Title of a
+- **OK** on \`abc0001\`: Title of a
   - Where: Home
   - Expected: Expect a
-- **Broken**: Title of b
+- **Broken** on \`c2c2c2\` with uncommitted changes: Title of b
   - Expected: Expect b
   - Note: No sound<br>at all
   - Screenshots: \`r1-b-1.png\`
@@ -41,9 +41,9 @@ It rings.
 
 ## Round 2
 
-2026-01-02 10:30 UTC, \`abc0002\` with uncommitted changes
+2026-01-02 10:30 UTC
 
-- **OK**: Title of b
+- **OK** on \`abc0002\` with uncommitted changes: Title of b
   - Expected: Expect b
   - Fixed before this round: Saved first
 - **Not checked**: Title of c
@@ -56,7 +56,7 @@ test("says so when there is no commit", () => {
   const record = (/** @type {boolean} */ dirty) =>
     buildRecord(plan(["a"]), [round(1, ["a"], { a: "ok" }, { commit: null, dirty })]);
   assert.match(record(false), /\| no commit \|/);
-  assert.match(record(true), /\| nothing committed yet \|/);
+  assert.match(record(true), /\| no commit, with uncommitted changes \|/);
 });
 
 test("text cannot break the table or bring in markup", () => {

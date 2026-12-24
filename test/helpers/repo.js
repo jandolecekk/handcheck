@@ -19,9 +19,9 @@ export function write(root, files) {
   }
 }
 
-/** Commits everything, also what is ignored, and returns the short name of the commit. @param {string} root */
-export function commitAll(root) {
-  git(root, "add", "-f", "-A");
+/** Commits files, also ignored ones, and returns the short name of the commit. @param {string} root @param {string} [files] */
+export function commit(root, files = ".") {
+  git(root, "add", "-f", "-A", "--", files);
   git(root, "commit", "-q", "--no-verify", "--allow-empty", "-m", "Change");
   return git(root, "rev-parse", "--short", "HEAD");
 }
@@ -31,6 +31,6 @@ export function newRepo(files = { "app.js": "1" }) {
   const root = tempDir();
   git(root, "init", "-q");
   write(root, files);
-  commitAll(root);
+  commit(root);
   return root;
 }

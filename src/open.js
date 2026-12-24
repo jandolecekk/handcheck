@@ -1,7 +1,7 @@
 import { openBrowser } from "./browser.js";
 import { Check } from "./check.js";
 import { codeOf, writeWhole } from "./files.js";
-import { gitState } from "./git.js";
+import { versionReader } from "./git.js";
 import { acquireLock } from "./lock.js";
 import { findStore, planKey, refuseOtherPlan } from "./place.js";
 import { buildRecord } from "./record.js";
@@ -40,7 +40,8 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
   try {
     const before = loadState(store);
     refuseOtherPlan(before, planPath, root);
-    const opened = openRound(plan, before.rounds, { ...gitState(root, planPath), now: new Date(), also, all });
+    const version = versionReader(root, planPath);
+    const opened = openRound(plan, before.rounds, { ...version(), now: new Date(), also, all });
     const { rounds, round, dropped } = opened;
     /** @type {import("./types.js").State} */
     const state = { version: 1, plan: planKey(planPath, root), rounds };
@@ -53,7 +54,7 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
       return finish(store, plan, rounds, results);
     }
 
-    const server = await startOn(port, { check: new Check({ plan, state, store, language }), webDir });
+    const server = await startOn(port, { check: new Check({ plan, state, store, language, version }), webDir });
     try {
       lock.publish(server.url);
       const left = round.steps.length;

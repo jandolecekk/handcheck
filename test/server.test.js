@@ -42,7 +42,7 @@ async function start(t, steps = ["a", "b"]) {
   const store = new Store(root, "tea");
   store.prepare();
   const rounds = [round(1, steps, {}, { sentAt: null })];
-  const check = new Check({ plan: plan(steps), state: { version: 1, rounds }, store, language: "en" });
+  const check = new Check({ plan: plan(steps), state: { version: 1, rounds }, store, language: "en", version });
   const server = await startServer({ check, webDir: fakeWeb(root) });
   t.after(() => server.close());
   const { origin, hash, port } = new URL(server.url);
@@ -67,6 +67,8 @@ test("serves the page and its fonts", async (t) => {
   }
   assert.equal((await ask(origin, { method: "HEAD" })).status, 200);
 });
+
+const version = () => ({ commit: null, dirty: false });
 
 const WEB = new URL("../web/", import.meta.url);
 
@@ -138,7 +140,7 @@ test("refuses other hosts and other sites", async (t) => {
 test("says so when the port is taken", async (t) => {
   const { port, store } = await start(t);
   const rounds = [round(1, ["a"], {}, { sentAt: null })];
-  const check = new Check({ plan: plan(["a"]), state: { version: 1, rounds }, store, language: "en" });
+  const check = new Check({ plan: plan(["a"]), state: { version: 1, rounds }, store, language: "en", version });
   await assert.rejects(startServer({ check, webDir: fakeWeb(tempDir()), port: Number(port) }), { code: "EADDRINUSE" });
 });
 

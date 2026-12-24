@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 
+/** @import { Version } from "./types.js" */
+
 /** Set inside git hooks, for example. They would point git at another repository than the one the plan is in. */
 const REPOSITORY_VARIABLES = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX"];
 
@@ -32,27 +34,25 @@ export function gitRoot(dir) {
 }
 
 /**
- * What is being checked: the short name of the commit (null before the first one)
+ * Prepares the question what is being checked right now: the short name of the commit (null before the first one)
  * and whether there is anything on top of it. The plan itself does not count, it is not part of the app.
  * When git cannot tell, the answer is dirty: nobody may read "clean" where we do not know.
  * @param {string} root
  * @param {string} planPath
- * @returns {{ commit: string | null, dirty: boolean }}
+ * @returns {() => Version}
  */
-export function gitState(root, planPath) {
+export function versionReader(root, planPath) {
   // The native variant spells out short Windows names, so both paths are written the same way.
   const plan = path.relative(realpathSync.native(root), realpathSync.native(planPath)).split(path.sep).join("/");
   const inside = plan && !plan.startsWith("../") && !path.isAbsolute(plan);
-  const changes = git(
-    root,
-    "status",
-    "--porcelain",
-    "--untracked-files=all",
-    "--",
-    ":(top)",
-    ...(inside ? [`:(top,exclude,literal)${plan}`] : []),
-  );
-  return { commit: git(root, "rev-parse", "--verify", "--short", "HEAD") || null, dirty: changes === null ? gitRoot(root) !== null : changes !== "" };
+  const paths = ["--", ":(top)", ...(inside ? [`:(top,exclude,literal)${plan}`] : [])];
+  return () => {
+    const changes = git(root, "status", "--porcelain", "--untracked-files=all", ...paths);
+    return {
+      commit: git(root, "rev-parse", "--verify", "--short", "HEAD") || null,
+      dirty: changes === null ? gitRoot(root) !== null : changes !== "",
+    };
+  };
 }
 
 /**

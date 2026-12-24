@@ -18,14 +18,24 @@
  */
 
 /** @typedef {{ title: string, summary?: string, language?: Language, steps: Step[] }} Plan */
-/** @typedef {{ verdict: Verdict | null, note: string, shots: string[], at: string }} Answer */
+/** What was checked. `dirty` is also true when git cannot tell. @typedef {{ commit: string | null, dirty: boolean }} Version */
+
+/**
+ * @typedef {object} AnswerContent
+ * @property {Verdict | null} verdict
+ * @property {string} note
+ * @property {string[]} shots
+ * @property {string} at
+ */
+
+/** The version belongs to the verdict; it is `null` and `false` while there is none. @typedef {AnswerContent & Version} Answer */
 
 /**
  * @typedef {object} Round
  * @property {number} number
  * @property {string} startedAt
  * @property {string | null} sentAt
- * @property {string | null} commit
+ * @property {string | null} commit  Where the round was last opened. Each answer has its own.
  * @property {boolean} dirty
  * @property {Step[]} steps
  * @property {Record<string, Answer>} answers  Has no prototype, so a step may be called "constructor".

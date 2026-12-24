@@ -3,7 +3,7 @@ import { IMAGE_TYPES, imageKind } from "./images.js";
 import { buildResults, standings } from "./results.js";
 import { answerOf, sentRounds } from "./rounds.js";
 
-/** @import { Answer, Language, Plan, Results, Session, State } from "./types.js" */
+/** @import { Answer, Language, Plan, Results, Session, State, Version } from "./types.js" */
 /** @import { Store } from "./store.js" */
 
 const MAX_NOTE = 5000;
@@ -28,12 +28,13 @@ export class Check {
   #round;
   #store;
   #language;
+  #version;
 
   /**
-   * @param {{ plan: Plan, state: State, store: Store, language: Language }} options
+   * @param {{ plan: Plan, state: State, store: Store, language: Language, version: () => Version }} options
    *   The last round of the state is the open one.
    */
-  constructor({ plan, state, store, language }) {
+  constructor({ plan, state, store, language, version }) {
     const round = state.rounds.at(-1);
     if (!round || round.sentAt !== null) throw new Error("There is no open round.");
     this.#plan = plan;
@@ -41,6 +42,7 @@ export class Check {
     this.#round = round;
     this.#store = store;
     this.#language = language;
+    this.#version = version;
   }
 
   /** Everything the page needs to draw itself. @returns {Session} */
@@ -76,26 +78,29 @@ export class Check {
 
   /** @param {string} id @param {unknown} input @returns {Answer} */
   setAnswer(id, input) {
-    const { shots } = this.#current(id);
+    const current = this.#current(id);
     const { verdict, note } = /** @type {Record<string, unknown>} */ (input ?? {});
     if (verdict !== null && verdict !== "ok" && verdict !== "broken" && verdict !== "skipped") {
       throw new Refusal(400, 'The verdict must be "ok", "broken", "skipped" or null.');
     }
     if (typeof note !== "string") throw new Refusal(400, "The note must be text.");
     if (note.length > MAX_NOTE) throw new Refusal(400, `The note is longer than ${MAX_NOTE} characters.`);
-    return this.#save(id, { verdict, note, shots });
+    // The person judged the version that was there at that moment. Finishing the note later does not move the verdict.
+    const { commit, dirty } =
+      verdict === current.verdict ? current : verdict ? this.#version() : { commit: null, dirty: false };
+    return this.#save(id, { verdict, note, shots: current.shots, commit, dirty });
   }
 
   /** @param {string} id @param {Uint8Array} bytes @returns {{ answer: Answer, name: string }} */
   addShot(id, bytes) {
-    const { verdict, note, shots } = this.#current(id);
+    const current = this.#current(id);
     const kind = imageKind(bytes);
     if (!kind) throw new Refusal(415, "Only PNG, JPEG, WebP and GIF pictures can be added.");
-    if (shots.length >= MAX_SHOTS) throw new Refusal(400, `A step can have at most ${MAX_SHOTS} screenshots.`);
+    if (current.shots.length >= MAX_SHOTS) throw new Refusal(400, `A step can have at most ${MAX_SHOTS} screenshots.`);
     const name = `r${this.#round.number}-${id}-${randomBytes(4).toString("hex")}.${kind}`;
     this.#store.addShot(name, bytes);
     try {
-      return { answer: this.#save(id, { verdict, note, shots: [...shots, name] }), name };
+      return { answer: this.#save(id, { ...current, shots: [...current.shots, name] }), name };
     } catch (error) {
       this.#store.removeShot(name);
       throw error;
@@ -104,9 +109,9 @@ export class Check {
 
   /** @param {string} id @param {string} name @returns {Answer} */
   removeShot(id, name) {
-    const { verdict, note, shots } = this.#current(id);
-    if (!shots.includes(name)) throw new Refusal(404, "There is no such screenshot.");
-    const answer = this.#save(id, { verdict, note, shots: shots.filter((one) => one !== name) });
+    const current = this.#current(id);
+    if (!current.shots.includes(name)) throw new Refusal(404, "There is no such screenshot.");
+    const answer = this.#save(id, { ...current, shots: current.shots.filter((one) => one !== name) });
     this.#store.removeShot(name);
     return answer;
   }
@@ -140,12 +145,12 @@ export class Check {
   #current(id) {
     if (this.#round.sentAt !== null) throw new Refusal(409, "The results were already sent.");
     if (!this.#round.steps.some((step) => step.id === id)) throw new Refusal(404, "There is no such step in this round.");
-    return answerOf(this.#round, id) ?? { verdict: null, note: "", shots: [] };
+    return answerOf(this.#round, id) ?? { verdict: null, note: "", shots: [], commit: null, dirty: false };
   }
 
   /** @param {string} id @param {Omit<Answer, "at">} content @returns {Answer} */
-  #save(id, { verdict, note, shots }) {
-    const answer = { verdict, note, shots, at: new Date().toISOString() };
+  #save(id, content) {
+    const answer = { ...content, at: new Date().toISOString() };
     const before = answerOf(this.#round, id);
     this.#round.answers[id] = answer;
     try {

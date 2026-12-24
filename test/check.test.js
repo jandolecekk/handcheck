@@ -8,13 +8,13 @@ import { plan, step } from "./helpers/plans.js";
 import { answer, round } from "./helpers/rounds.js";
 import { tempDir } from "./helpers/temp.js";
 
-/** @import { Plan, Round } from "../src/types.js" */
+/** @import { Plan, Round, Version } from "../src/types.js" */
 
-/** @param {Plan} ofPlan @param {Round[]} rounds */
-function open(ofPlan, rounds) {
+/** @param {Plan} ofPlan @param {Round[]} rounds @param {() => Version} [version] */
+function open(ofPlan, rounds, version = () => ({ commit: "def456", dirty: true })) {
   const store = new Store(tempDir(), "tea");
   store.prepare();
-  const check = new Check({ plan: ofPlan, state: { version: 1, rounds }, store, language: "en" });
+  const check = new Check({ plan: ofPlan, state: { version: 1, rounds }, store, language: "en", version });
   /** What the disk says about the open round. */
   const saved = () => /** @type {Round} */ (store.load().rounds.at(-1));
   return { check, store, saved };
@@ -57,6 +57,27 @@ test("saves an answer to the disk right away", () => {
   assert.equal(saved().answers[id].verdict, null);
 });
 
+test("a verdict stays with the version it was given on", () => {
+  const now = { commit: "c1c1c1", dirty: false };
+  const { check, saved } = open(plan(["a", "b"]), [round(1, ["a", "b"], {}, unsent)], () => ({ ...now }));
+  const version = (/** @type {string} */ id) => [saved().answers[id].commit, saved().answers[id].dirty];
+
+  check.setAnswer("a", { verdict: null, note: "Looking" });
+  assert.deepEqual(version("a"), [null, false]);
+  check.setAnswer("a", { verdict: "ok", note: "Looking" });
+  now.commit = "c2c2c2";
+  now.dirty = true;
+  check.setAnswer("a", { verdict: "ok", note: "Looked" });
+  check.addShot("a", images.png);
+  assert.deepEqual(version("a"), ["c1c1c1", false]);
+  check.setAnswer("b", { verdict: "ok", note: "" });
+  assert.deepEqual(version("b"), ["c2c2c2", true]);
+  check.setAnswer("a", { verdict: "broken", note: "Looked" });
+  assert.deepEqual(version("a"), ["c2c2c2", true]);
+  check.setAnswer("a", { verdict: null, note: "Looked" });
+  assert.deepEqual(version("a"), [null, false]);
+});
+
 test("refuses answers that make no sense", () => {
   const { check, saved } = open(plan(["a"]), [round(1, ["a"], {}, unsent)]);
   for (const input of [null, [], "ok", {}, { verdict: "ok" }, { verdict: "fine", note: "" }, { verdict: "ok", note: 1 }]) {
@@ -93,6 +114,8 @@ test("keeps screenshots next to the answer", () => {
     note: "See the picture",
     shots: [first.name, second.name],
     at: "",
+    commit: "def456",
+    dirty: true,
   });
   assert.deepEqual(readFileSync(store.shotPath(first.name)), images.png);
   assert.deepEqual(check.findShot(second.name), { file: store.shotPath(second.name), type: "image/jpeg" });

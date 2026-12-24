@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Store } from "../src/store.js";
 import { images } from "./helpers/images.js";
 import { plan, step } from "./helpers/plans.js";
-import { newRepo } from "./helpers/repo.js";
+import { commit, git, newRepo, write } from "./helpers/repo.js";
 import { round } from "./helpers/rounds.js";
 import { tempDir } from "./helpers/temp.js";
 import { fakeWeb } from "./helpers/web.js";
@@ -369,4 +369,22 @@ test("two plans with one name do not share rounds, a renamed plan keeps them", a
   const moved = await run(dir, "open", "y/tea.json", "--no-browser");
   assert.equal(JSON.parse(moved.stdout).done, true);
   assert.equal(new Store(dir, "tea").load().plan, "y/tea.json");
+});
+
+test("the record says which commit each verdict was given on", { skip: process.platform === "win32" && "a signal just kills there" }, async (t) => {
+  const dir = newRepo({ "app.js": "1", "tea.json": JSON.stringify(plan(["a", "b"])) });
+  const one = git(dir, "rev-parse", "--short", "HEAD");
+  const first = await open(t, dir);
+  await first.mark("a", "ok");
+  first.child.kill("SIGINT");
+  await first.ended;
+  write(dir, { "app.js": "2" });
+  const two = commit(dir, "app.js");
+  const second = await open(t, dir);
+  assert.equal((await second.api("GET", "/session")).commit, two);
+  await second.mark("b", "ok");
+  await second.api("POST", "/send");
+  const { record } = JSON.parse((await second.ended).stdout);
+  const rows = readFileSync(record, "utf8").split("\n").filter((line) => line.startsWith("| "));
+  assert.deepEqual(rows.slice(1).map((row) => row.split("|")[4].trim()), [`\`${one}\``, `\`${two}\``]);
 });

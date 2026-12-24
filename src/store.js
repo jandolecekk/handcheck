@@ -141,8 +141,7 @@ function isRound(round) {
     Number.isInteger(round?.number) &&
     isTime(round.startedAt) &&
     (round.sentAt === null || isTime(round.sentAt)) &&
-    (round.commit === null || (typeof round.commit === "string" && COMMIT.test(round.commit))) &&
-    typeof round.dirty === "boolean" &&
+    hasVersion(round) &&
     validatePlan({ title: "Any", steps: round.steps }).problems === null &&
     typeof round.answers === "object" &&
     round.answers !== null &&
@@ -154,9 +153,14 @@ function isRound(round) {
 /** @param {unknown} value */
 const isTime = (value) => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
+/** @param {any} value */
+const hasVersion = ({ commit, dirty }) =>
+  (commit === null || (typeof commit === "string" && COMMIT.test(commit))) && typeof dirty === "boolean";
+
 /** @param {any} answer */
 const isAnswer = (answer) =>
   [null, "ok", "broken", "skipped"].includes(answer?.verdict) &&
   typeof answer.note === "string" &&
+  hasVersion(answer) &&
   Array.isArray(answer.shots) &&
   answer.shots.every((/** @type {unknown} */ name) => typeof name === "string" && SHOT_NAME.test(name));

@@ -100,19 +100,13 @@ test("there is no round when nothing is due", () => {
   assert.deepEqual(openRound(plan(["a", "b"]), rounds, place), { rounds, round: null, continued: false, dropped: [] });
 });
 
-test("an unsent round goes on with its answers and its commit", () => {
+test("an unsent round goes on: it moves to the current commit, its answers keep theirs", () => {
   const unsent = round(1, ["a", "b"], { a: answer("ok", { note: "nice", shots: ["x.png"] }) }, { sentAt: null });
   const opened = openRound(plan(["a", "b"]), [unsent], place);
   assert.equal(opened.continued, true);
-  assert.deepEqual(opened.round, unsent);
+  assert.deepEqual(opened.round, { ...unsent, commit: "def456", dirty: true });
+  assert.equal(opened.round?.answers.a.commit, "abc0001");
   assert.deepEqual(opened.dropped, []);
-});
-
-test("an unsent round without answers moves to the current commit", () => {
-  const { round: opened } = openRound(plan(["a"]), [round(1, ["a"], {}, { sentAt: null })], place);
-  assert.equal(opened?.commit, "def456");
-  assert.equal(opened?.dirty, true);
-  assert.equal(opened?.startedAt, "2026-01-01T10:00:00.000Z");
 });
 
 test("an unsent answer is dropped when any text of its step changed", () => {

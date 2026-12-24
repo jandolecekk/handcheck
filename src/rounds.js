@@ -84,13 +84,12 @@ export function openRound(plan, rounds, { now, commit, dirty, also, all }) {
   const continued = unsent !== null;
   if (!steps.length) return { rounds: earlier, round: null, continued, dropped };
 
-  // Answers already given belong to the commit they were given on, so only an untouched round moves to a new one.
-  const place = unsent && Object.keys(answers).length ? { commit: unsent.commit, dirty: unsent.dirty } : { commit, dirty };
   const round = {
     number: unsent?.number ?? (last?.number ?? 0) + 1,
     startedAt: unsent?.startedAt ?? now.toISOString(),
     sentAt: null,
-    ...place,
+    commit,
+    dirty,
     steps,
     answers,
   };
