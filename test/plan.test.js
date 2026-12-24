@@ -90,14 +90,14 @@ test("is not fooled by names every object has", () => {
   assert.deepEqual(problems(inherited)?.slice(0, 2), ["__proto__: unknown field", "constructor: unknown field"]);
 });
 
-test("reads a plan file, also one with a byte order mark", (t) => {
-  const file = path.join(tempDir(t), "plan.json");
+test("reads a plan file, also one with a byte order mark", () => {
+  const file = path.join(tempDir(), "plan.json");
   writeFileSync(file, `\uFEFF${JSON.stringify(plan(["a"]))}`);
   assert.equal(readPlan(file).title, "Tea timer");
 });
 
-test("says what is wrong with a plan file", (t) => {
-  const file = path.join(tempDir(t), "plan.json");
+test("says what is wrong with a plan file", () => {
+  const file = path.join(tempDir(), "plan.json");
   assert.throws(() => readPlan(file), (error) => error instanceof PlanError && /no such file/.test(error.message));
   writeFileSync(file, "{ nope");
   assert.throws(() => readPlan(file), /is not valid JSON/);

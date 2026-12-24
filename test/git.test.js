@@ -13,8 +13,8 @@ const git = (cwd, ...args) =>
     stdio: "ignore",
   });
 
-test("knows the commit and whether something is on top of it", (t) => {
-  const root = tempDir(t);
+test("knows the commit and whether something is on top of it", () => {
+  const root = tempDir();
   const plan = path.join(root, "plans", "tea [1].json");
   mkdirSync(path.dirname(plan));
   writeFileSync(plan, "{}");
@@ -36,8 +36,8 @@ test("knows the commit and whether something is on top of it", (t) => {
   assert.deepEqual(gitState(root, plan), { commit: clean.commit, dirty: true });
 });
 
-test("works outside git", (t) => {
-  const dir = tempDir(t);
+test("works outside git", () => {
+  const dir = tempDir();
   writeFileSync(path.join(dir, "plan.json"), "{}");
   assert.equal(gitRoot(dir), null);
   assert.deepEqual(gitState(dir, path.join(dir, "plan.json")), { commit: null, dirty: false });

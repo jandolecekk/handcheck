@@ -38,7 +38,7 @@ function ask(base, { method = "GET", path = "/", headers = {}, body, agent } = {
 
 /** @param {import("node:test").TestContext} t @param {string[]} [steps] */
 async function start(t, steps = ["a", "b"]) {
-  const root = tempDir(t);
+  const root = tempDir();
   const store = new Store(root, "tea");
   store.prepare();
   const rounds = [round(1, steps, {}, { sentAt: null })];
@@ -130,7 +130,7 @@ test("says so when the port is taken", async (t) => {
   const { port, store } = await start(t);
   const rounds = [round(1, ["a"], {}, { sentAt: null })];
   const check = new Check({ plan: plan(["a"]), state: { version: 1, rounds }, store, language: "en" });
-  await assert.rejects(startServer({ check, webDir: fakeWeb(tempDir(t)), port: Number(port) }), { code: "EADDRINUSE" });
+  await assert.rejects(startServer({ check, webDir: fakeWeb(tempDir()), port: Number(port) }), { code: "EADDRINUSE" });
 });
 
 const json = { "content-type": "application/json" };

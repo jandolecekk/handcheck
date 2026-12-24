@@ -6,15 +6,14 @@ import { DamagedStateError, Store } from "../src/store.js";
 import { answer, round } from "./helpers/rounds.js";
 import { tempDir } from "./helpers/temp.js";
 
-/** @param {import("node:test").TestContext} t */
-function newStore(t) {
-  const store = new Store(tempDir(t), "tea");
+function newStore() {
+  const store = new Store(tempDir(), "tea");
   store.prepare();
   return store;
 }
 
-test("starts empty and gives back what it saved", (t) => {
-  const store = newStore(t);
+test("starts empty and gives back what it saved", () => {
+  const store = newStore();
   assert.deepEqual(store.load(), { version: 1, rounds: [] });
   const state = { version: /** @type {const} */ (1), rounds: [round(1, ["constructor"], { constructor: answer("ok") })] };
   store.save(state);
@@ -22,14 +21,14 @@ test("starts empty and gives back what it saved", (t) => {
   assert.deepEqual(readdirSync(store.dir).sort(), ["shots", "state.json"]);
 });
 
-test("answers have no inherited names", (t) => {
-  const store = newStore(t);
+test("answers have no inherited names", () => {
+  const store = newStore();
   store.save({ version: 1, rounds: [round(1, ["constructor"], {})] });
   assert.equal(store.load().rounds[0].answers.constructor, undefined);
 });
 
-test("keeps its folder out of git", (t) => {
-  const store = newStore(t);
+test("keeps its folder out of git", () => {
+  const store = newStore();
   const ignore = path.join(store.home, ".gitignore");
   assert.equal(readFileSync(ignore, "utf8"), "*\n");
   writeFileSync(ignore, "mine\n");
@@ -37,8 +36,8 @@ test("keeps its folder out of git", (t) => {
   assert.equal(readFileSync(ignore, "utf8"), "mine\n");
 });
 
-test("recognises a damaged state and leaves it where it is", (t) => {
-  const store = newStore(t);
+test("recognises a damaged state and leaves it where it is", () => {
+  const store = newStore();
   const good = round(1, ["a"], { a: "ok" });
   const damaged = [
     "",
@@ -56,8 +55,8 @@ test("recognises a damaged state and leaves it where it is", (t) => {
   }
 });
 
-test("moves a damaged state aside together with its record", (t) => {
-  const store = newStore(t);
+test("moves a damaged state aside together with its record", () => {
+  const store = newStore();
   writeFileSync(store.statePath, "{ half");
   writeFileSync(store.recordPath, "# Old record");
   const target = store.setAside();
@@ -68,14 +67,14 @@ test("moves a damaged state aside together with its record", (t) => {
   assert.ok(!existsSync(store.recordPath));
 });
 
-test("does not touch a state from a newer version", (t) => {
-  const store = newStore(t);
+test("does not touch a state from a newer version", () => {
+  const store = newStore();
   writeFileSync(store.statePath, '{ "version": 2 }');
   assert.throws(() => store.load(), (error) => !(error instanceof DamagedStateError) && /newer handcheck/.test(String(error)));
 });
 
-test("adds and removes a picture, and never replaces one", (t) => {
-  const store = newStore(t);
+test("adds and removes a picture, and never replaces one", () => {
+  const store = newStore();
   store.addShot("a.png", Buffer.from("one"));
   assert.throws(() => store.addShot("a.png", Buffer.from("two")));
   assert.equal(readFileSync(store.shotPath("a.png"), "utf8"), "one");

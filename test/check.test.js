@@ -10,9 +10,9 @@ import { tempDir } from "./helpers/temp.js";
 
 /** @import { Plan, Round } from "../src/types.js" */
 
-/** @param {import("node:test").TestContext} t @param {Plan} ofPlan @param {Round[]} rounds */
-function open(t, ofPlan, rounds) {
-  const store = new Store(tempDir(t), "tea");
+/** @param {Plan} ofPlan @param {Round[]} rounds */
+function open(ofPlan, rounds) {
+  const store = new Store(tempDir(), "tea");
   store.prepare();
   const check = new Check({ plan: ofPlan, state: { version: 1, rounds }, store, language: "en" });
   /** What the disk says about the open round. */
@@ -25,9 +25,9 @@ const refusal = (status) => (/** @type {unknown} */ error) => error instanceof R
 
 const unsent = { sentAt: null };
 
-test("the session has what the page needs", (t) => {
+test("the session has what the page needs", () => {
   const steps = ["a", "b", step("c", { fix: "Fixed" })];
-  const { check } = open(t, plan(steps, { summary: "Rings." }), [
+  const { check } = open(plan(steps, { summary: "Rings." }), [
     round(1, ["a", "b", "c"], { a: "ok", b: "skipped", c: answer("broken", { note: "No", shots: ["c.png"] }) }),
     round(2, ["c"], {}),
     round(3, [step("c", { fix: "Fixed" })], {}, { ...unsent, dirty: true }),
@@ -46,10 +46,10 @@ test("the session has what the page needs", (t) => {
   });
 });
 
-test("saves an answer to the disk right away", (t) => {
+test("saves an answer to the disk right away", () => {
   /** @type {string} */
   const id = "constructor";
-  const { check, saved } = open(t, plan([id]), [round(1, [id], {}, unsent)]);
+  const { check, saved } = open(plan([id]), [round(1, [id], {}, unsent)]);
   const given = check.setAnswer(id, { verdict: "broken", note: "Too quiet" });
   assert.equal(given.verdict, "broken");
   assert.deepEqual(saved().answers[id], given);
@@ -57,8 +57,8 @@ test("saves an answer to the disk right away", (t) => {
   assert.equal(saved().answers[id].verdict, null);
 });
 
-test("refuses answers that make no sense", (t) => {
-  const { check, saved } = open(t, plan(["a"]), [round(1, ["a"], {}, unsent)]);
+test("refuses answers that make no sense", () => {
+  const { check, saved } = open(plan(["a"]), [round(1, ["a"], {}, unsent)]);
   for (const input of [null, [], "ok", {}, { verdict: "ok" }, { verdict: "fine", note: "" }, { verdict: "ok", note: 1 }]) {
     assert.throws(() => check.setAnswer("a", input), refusal(400), JSON.stringify(input));
   }
@@ -71,7 +71,7 @@ test("refuses answers that make no sense", (t) => {
 });
 
 test("an answer that could not be saved is not kept in memory either", (t) => {
-  const { check, store } = open(t, plan(["a"]), [round(1, ["a"], {}, unsent)]);
+  const { check, store } = open(plan(["a"]), [round(1, ["a"], {}, unsent)]);
   t.mock.method(store, "save", () => {
     throw new Error("disk full");
   });
@@ -79,8 +79,8 @@ test("an answer that could not be saved is not kept in memory either", (t) => {
   assert.deepEqual(Object.keys(check.session().answers), []);
 });
 
-test("keeps screenshots next to the answer", (t) => {
-  const { check, store, saved } = open(t, plan(["a"]), [round(1, ["a"], {}, unsent)]);
+test("keeps screenshots next to the answer", () => {
+  const { check, store, saved } = open(plan(["a"]), [round(1, ["a"], {}, unsent)]);
   const first = check.addShot("a", images.png);
   assert.match(first.name, /^r1-a-[0-9a-f]{8}\.png$/);
   assert.deepEqual(first.answer.shots, [first.name]);
@@ -103,8 +103,8 @@ test("keeps screenshots next to the answer", (t) => {
   assert.throws(() => check.removeShot("a", first.name), refusal(404));
 });
 
-test("refuses other files and too many pictures", (t) => {
-  const { check, store } = open(t, plan(["a"]), [round(1, ["a"], {}, unsent)]);
+test("refuses other files and too many pictures", () => {
+  const { check, store } = open(plan(["a"]), [round(1, ["a"], {}, unsent)]);
   assert.throws(() => check.addShot("a", Buffer.from("<svg/>")), refusal(415));
   assert.throws(() => check.addShot("b", images.png), refusal(404));
   for (let i = 0; i < 10; i++) check.addShot("a", images.gif);
@@ -112,8 +112,8 @@ test("refuses other files and too many pictures", (t) => {
   assert.equal(readdirSync(store.shotsDir).length, 10);
 });
 
-test("finds only screenshots it knows, from any round", (t) => {
-  const { check } = open(t, plan(["a"]), [
+test("finds only screenshots it knows, from any round", () => {
+  const { check } = open(plan(["a"]), [
     round(1, ["a"], { a: answer("broken", { shots: ["r1-a-1.webp"] }) }),
     round(2, ["a"], {}, unsent),
   ]);
@@ -125,7 +125,7 @@ test("finds only screenshots it knows, from any round", (t) => {
 });
 
 test("a screenshot whose answer could not be saved leaves no file", (t) => {
-  const { check, store } = open(t, plan(["a"]), [round(1, ["a"], {}, unsent)]);
+  const { check, store } = open(plan(["a"]), [round(1, ["a"], {}, unsent)]);
   t.mock.method(store, "save", () => {
     throw new Error("disk full");
   });
@@ -133,8 +133,8 @@ test("a screenshot whose answer could not be saved leaves no file", (t) => {
   assert.deepEqual(readdirSync(store.shotsDir), []);
 });
 
-test("sends once and then nothing can change", (t) => {
-  const { check, saved } = open(t, plan(["a", "b"]), [round(1, ["a", "b"], {}, unsent)]);
+test("sends once and then nothing can change", () => {
+  const { check, saved } = open(plan(["a", "b"]), [round(1, ["a", "b"], {}, unsent)]);
   const { name } = check.addShot("a", images.png);
   assert.throws(() => check.send(), refusal(400), "a picture is not a verdict");
   check.setAnswer("a", { verdict: "broken", note: "No" });
@@ -149,7 +149,7 @@ test("sends once and then nothing can change", (t) => {
 });
 
 test("the round stays open when sending could not be saved", (t) => {
-  const { check, store } = open(t, plan(["a"]), [round(1, ["a"], { a: "ok" }, unsent)]);
+  const { check, store } = open(plan(["a"]), [round(1, ["a"], { a: "ok" }, unsent)]);
   const save = t.mock.method(store, "save", () => {
     throw new Error("disk full");
   });

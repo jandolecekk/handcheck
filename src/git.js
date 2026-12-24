@@ -32,7 +32,8 @@ export function gitRoot(dir) {
  * @returns {{ commit: string | null, dirty: boolean }}
  */
 export function gitState(root, planPath) {
-  const plan = path.relative(realpathSync(root), realpathSync(planPath)).split(path.sep).join("/");
+  // The native variant spells out short Windows names, so both paths are written the same way.
+  const plan = path.relative(realpathSync.native(root), realpathSync.native(planPath)).split(path.sep).join("/");
   const inside = plan && !plan.startsWith("../") && !path.isAbsolute(plan);
   const changes = git(
     root,

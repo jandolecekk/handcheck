@@ -7,8 +7,7 @@ import { test } from "node:test";
 import { LockedError, acquireLock } from "../src/lock.js";
 import { tempDir } from "./helpers/temp.js";
 
-/** @param {import("node:test").TestContext} t */
-const lockFile = (t) => path.join(tempDir(t), "lock.json");
+const lockFile = () => path.join(tempDir(), "lock.json");
 
 /** @param {string} file @param {object} [more] */
 const writeLock = (file, more) =>
@@ -33,7 +32,7 @@ async function serve(t, status) {
 const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid;
 
 test("one process gets the lock, the other one its address", async (t) => {
-  const file = lockFile(t);
+  const file = lockFile();
   const url = await serve(t, 200);
   const lock = await acquireLock(file);
   lock.publish(url);
@@ -43,8 +42,8 @@ test("one process gets the lock, the other one its address", async (t) => {
   (await acquireLock(file)).release();
 });
 
-test("of many at once exactly one wins", async (t) => {
-  const file = lockFile(t);
+test("of many at once exactly one wins", async () => {
+  const file = lockFile();
   writeLock(file, { pid: deadPid() });
   const tries = await Promise.allSettled(Array.from({ length: 8 }, () => acquireLock(file, { patience: 100 })));
   assert.equal(tries.filter((one) => one.status === "fulfilled").length, 1);
@@ -52,7 +51,7 @@ test("of many at once exactly one wins", async (t) => {
 });
 
 test("waits for the address of a process that is starting", async (t) => {
-  const file = lockFile(t);
+  const file = lockFile();
   const url = await serve(t, 200);
   const first = await acquireLock(file);
   const second = acquireLock(file);
@@ -60,8 +59,8 @@ test("waits for the address of a process that is starting", async (t) => {
   await assert.rejects(second, { url });
 });
 
-test("ignores a lock whose process is gone", async (t) => {
-  const file = lockFile(t);
+test("ignores a lock whose process is gone", async () => {
+  const file = lockFile();
   writeLock(file, { pid: deadPid(), url: "http://127.0.0.1:9/#key" });
   const lock = await acquireLock(file);
   assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, process.pid);
@@ -69,21 +68,21 @@ test("ignores a lock whose process is gone", async (t) => {
 });
 
 test("ignores a lock whose process number now belongs to something else", async (t) => {
-  const file = lockFile(t);
+  const file = lockFile();
   writeLock(file, { url: await serve(t, 404) });
   (await acquireLock(file)).release();
 });
 
-test("ignores a lock that makes no sense", async (t) => {
-  const file = lockFile(t);
+test("ignores a lock that makes no sense", async () => {
+  const file = lockFile();
   for (const source of ["", "{ half", "null", '{ "pid": -1 }']) {
     writeFileSync(file, source);
     (await acquireLock(file, { patience: 0 })).release();
   }
 });
 
-test("releases only its own lock", async (t) => {
-  const file = lockFile(t);
+test("releases only its own lock", async () => {
+  const file = lockFile();
   const lock = await acquireLock(file);
   writeLock(file);
   lock.release();

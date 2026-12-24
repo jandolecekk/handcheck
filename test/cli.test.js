@@ -38,15 +38,15 @@ function start(cwd, args, { script = BIN, env = {} } = {}) {
 /** @param {string} cwd @param {string[]} args */
 const run = (cwd, ...args) => start(cwd, args).ended;
 
-/** A folder outside git with a plan in it. @param {TestContext} t @param {unknown} [content] */
-function project(t, content = plan(["a", "b"])) {
-  const dir = tempDir(t);
+/** A folder outside git with a plan in it. @param {unknown} [content] */
+function project(content = plan(["a", "b"])) {
+  const dir = tempDir();
   writeFileSync(path.join(dir, "tea.json"), typeof content === "string" ? content : JSON.stringify(content));
   return dir;
 }
 
-test("prints help and the version", async (t) => {
-  const dir = tempDir(t);
+test("prints help and the version", async () => {
+  const dir = tempDir();
   const help = await run(dir, "--help");
   assert.equal(help.code, 0);
   assert.match(help.stdout, /handcheck open <plan\.json>/);
@@ -56,8 +56,8 @@ test("prints help and the version", async (t) => {
   assert.deepEqual(await run(dir, "--version"), { code: 0, stdout: `${version}\n`, stderr: "" });
 });
 
-test("wrong usage ends with 2 and says what to do", async (t) => {
-  const dir = project(t);
+test("wrong usage ends with 2 and says what to do", async () => {
+  const dir = project();
   const cases = [
     [[], /Say what to do/],
     [["check"], /There is no command "check"/],
@@ -81,17 +81,17 @@ test("wrong usage ends with 2 and says what to do", async (t) => {
   }
 });
 
-test("a plan that cannot be used ends with 2 and lists the problems", async (t) => {
-  const missing = await run(tempDir(t), "record", "none.json");
+test("a plan that cannot be used ends with 2 and lists the problems", async () => {
+  const missing = await run(tempDir(), "record", "none.json");
   assert.equal(missing.code, 2);
   assert.match(missing.stderr, /no such file/);
-  const wrong = await run(project(t, { title: "T", steps: [{ id: "a", title: "A" }] }), "record", "tea.json");
+  const wrong = await run(project({ title: "T", steps: [{ id: "a", title: "A" }] }), "record", "tea.json");
   assert.equal(wrong.code, 2);
   assert.match(wrong.stderr, /steps\[0\]\.do: missing\n {2}steps\[0\]\.expect: missing/);
 });
 
 test("prints the record", async (t) => {
-  const dir = project(t);
+  const dir = project();
   const none = await run(dir, "record", "tea.json");
   assert.deepEqual([none.code, none.stdout], [1, ""]);
   assert.match(none.stderr, /no record yet/);
@@ -121,9 +121,12 @@ const open = (t, dir, ...args) => openPage(t, dir, ["open", "tea.json", "--no-br
  * @param {Record<string, string>} [env]
  */
 async function openPage(t, dir, args, env = {}) {
-  const web = fakeWeb(tempDir(t));
+  const web = fakeWeb(tempDir());
   const started = start(dir, args, { script: WITH_FAKE_WEB, env: { FAKE_WEB: web, ...env } });
-  t.after(() => void started.child.kill("SIGKILL"));
+  t.after(() => {
+    started.child.kill("SIGKILL");
+    return started.ended;
+  });
   const url = await waitForAddress(started);
   const { origin, hash } = new URL(url);
   /** @param {string} method @param {string} address @param {object | Buffer} [body] */
@@ -156,7 +159,7 @@ function waitForAddress({ child, output, ended }) {
 const rewrite = (dir, content) => writeFileSync(path.join(dir, "tea.json"), JSON.stringify(content));
 
 test("goes through two rounds until everything is OK", async (t) => {
-  const dir = project(t, plan(["a", "b", "c"], { language: "cs" }));
+  const dir = project(plan(["a", "b", "c"], { language: "cs" }));
   const first = await open(t, dir);
   assert.equal((await first.api("GET", "/session")).language, "cs");
   await first.mark("a", "ok", "Nice");
@@ -196,7 +199,7 @@ test("goes through two rounds until everything is OK", async (t) => {
 });
 
 test("stdout stays clean and the key stays out of the record and the state", async (t) => {
-  const dir = project(t);
+  const dir = project();
   const page = await open(t, dir);
   assert.equal(page.output.stdout, "");
   await page.mark("a", "ok");
@@ -210,7 +213,7 @@ test("stdout stays clean and the key stays out of the record and the state", asy
 });
 
 test("a second open prints the address of the first one", async (t) => {
-  const dir = project(t);
+  const dir = project();
   const page = await open(t, dir);
   const second = await run(dir, "open", "tea.json", "--no-browser");
   assert.deepEqual([second.code, second.stdout], [1, ""]);
@@ -220,7 +223,7 @@ test("a second open prints the address of the first one", async (t) => {
 });
 
 test("goes on after its process was killed", async (t) => {
-  const dir = project(t);
+  const dir = project();
   const page = await open(t, dir);
   await page.mark("a", "broken", "Half done");
   page.child.kill("SIGKILL");
@@ -231,7 +234,7 @@ test("goes on after its process was killed", async (t) => {
 });
 
 test("Ctrl+C keeps the answers", { skip: process.platform === "win32" && "a signal just kills there" }, async (t) => {
-  const dir = project(t);
+  const dir = project();
   const page = await open(t, dir);
   await page.mark("a", "ok", "Kept");
   page.child.kill("SIGINT");
@@ -249,7 +252,7 @@ test("Ctrl+C keeps the answers", { skip: process.platform === "win32" && "a sign
 });
 
 test("moves a damaged state aside and says so", async (t) => {
-  const dir = project(t);
+  const dir = project();
   const store = new Store(dir, "tea");
   store.prepare();
   writeFileSync(store.statePath, "{ half");
@@ -259,10 +262,10 @@ test("moves a damaged state aside and says so", async (t) => {
 });
 
 test("says when the port is taken", async (t) => {
-  const page = await open(t, project(t));
+  const page = await open(t, project());
   const { port } = new URL(page.url);
-  const web = fakeWeb(tempDir(t));
-  const other = await start(project(t), ["open", "tea.json", "--no-browser", "--port", port], {
+  const web = fakeWeb(tempDir());
+  const other = await start(project(), ["open", "tea.json", "--no-browser", "--port", port], {
     script: WITH_FAKE_WEB,
     env: { FAKE_WEB: web },
   }).ended;
@@ -270,9 +273,9 @@ test("says when the port is taken", async (t) => {
   assert.match(other.stderr, new RegExp(`Port ${port} is taken`));
 });
 
-/** A folder with a stand-in for one module of handcheck. @param {TestContext} t @param {string} file @param {string} source */
-function fakePart(t, file, source) {
-  const dir = tempDir(t);
+/** A folder with a stand-in for one module of handcheck. @param {string} file @param {string} source */
+function fakePart(file, source) {
+  const dir = tempDir();
   writeFileSync(path.join(dir, "package.json"), '{ "type": "module" }');
   mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
   writeFileSync(path.join(dir, file), source);
@@ -280,9 +283,8 @@ function fakePart(t, file, source) {
 }
 
 test("the demo runs the same way in its own folder and cleans up", async (t) => {
-  const root = project(t, plan(["a"]));
+  const root = project(plan(["a"]));
   const parts = fakePart(
-    t,
     "demo/index.js",
     `export const startDemo = async ({ lang }) => ({
       planPath: ${JSON.stringify(path.join(root, "tea.json"))},
@@ -290,7 +292,7 @@ test("the demo runs the same way in its own folder and cleans up", async (t) => 
       close: async () => console.error("demo closed after " + lang),
     });`,
   );
-  const cwd = tempDir(t);
+  const cwd = tempDir();
   const page = await openPage(t, cwd, ["demo", "--no-browser", "--lang", "cs"], { FAKE_PARTS: parts });
   assert.equal((await page.api("GET", "/session")).language, "cs");
   await page.mark("a", "ok");
@@ -303,9 +305,8 @@ test("the demo runs the same way in its own folder and cleans up", async (t) => 
   assert.ok(!existsSync(path.join(cwd, ".handcheck")));
 });
 
-test("installs the skill and says how it went", async (t) => {
+test("installs the skill and says how it went", async () => {
   const parts = fakePart(
-    t,
     "install-skill.js",
     `export const installSkill = async ({ force }) => ({ path: "/skills/handcheck", status: force ? "updated" : process.env.STATUS });`,
   );
