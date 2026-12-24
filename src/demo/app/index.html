@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Droop</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <p class="brand">Droop</p>
+      <button type="button" id="start-over" data-text="startOver"></button>
+      <button type="button" id="add" class="strong" data-text="addPlant"></button>
+    </header>
+
+    <main>
+      <h1 id="headline" aria-live="polite"></h1>
+      <ul id="sill"></ul>
+      <div class="look">
+        <label for="ahead" data-text="lookAhead"></label>
+        <input type="range" id="ahead" min="0" max="7" step="1" value="0" />
+        <output id="ahead-text" for="ahead"></output>
+      </div>
+    </main>
+
+    <div id="undo-bar" role="status" hidden>
+      <span id="undo-text"></span>
+      <button type="button" id="undo" data-text="undo"></button>
+    </div>
+
+    <dialog id="new-plant" aria-labelledby="new-plant-title">
+      <form method="dialog">
+        <h2 id="new-plant-title" data-text="addPlant"></h2>
+        <label for="name" data-text="name"></label>
+        <input id="name" name="name" required pattern=".*\S.*" maxlength="20" autocomplete="off" />
+        <label for="every" data-text="needsWater"></label>
+        <select id="every" name="every"></select>
+        <div class="actions">
+          <button type="button" id="cancel" data-text="cancel"></button>
+          <button type="submit" class="strong" data-text="putOnSill"></button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
