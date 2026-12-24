@@ -302,3 +302,20 @@ test("the demo runs the same way in its own folder and cleans up", async (t) => 
   assert.ok(existsSync(path.join(root, ".handcheck", "tea", "record.md")));
   assert.ok(!existsSync(path.join(cwd, ".handcheck")));
 });
+
+test("installs the skill and says how it went", async (t) => {
+  const parts = fakePart(
+    t,
+    "install-skill.js",
+    `export const installSkill = async ({ force }) => ({ path: "/skills/handcheck", status: force ? "updated" : process.env.STATUS });`,
+  );
+  const install = (/** @type {string} */ status, /** @type {string[]} */ ...args) =>
+    start(parts, ["install-skill", ...args], { script: WITH_FAKE_WEB, env: { FAKE_PARTS: parts, STATUS: status } }).ended;
+
+  assert.deepEqual(await install("installed"), { code: 0, stdout: "The skill is installed in /skills/handcheck.\n", stderr: "" });
+  assert.match((await install("unchanged")).stdout, /is up to date/);
+  const refused = await install("refused");
+  assert.deepEqual([refused.code, refused.stdout], [1, ""]);
+  assert.match(refused.stderr, /Use --force to overwrite it/);
+  assert.match((await install("refused", "--force")).stdout, /is updated/);
+});

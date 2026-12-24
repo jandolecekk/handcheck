@@ -19,6 +19,7 @@ Usage
   handcheck open <plan.json>     Open the page and wait until the results are sent
   handcheck record <plan.json>   Print the record in Markdown
   handcheck demo                 Try it on a small made-up app
+  handcheck install-skill        Copy the Claude Code skill to ~/.claude/skills/handcheck
 
 Options of open (demo takes the last three)
   --also <id,id>   Add these steps to the round
@@ -26,6 +27,9 @@ Options of open (demo takes the last three)
   --lang en|cs     The language the page starts in
   --port <n>       Use this port instead of any free one
   --no-browser     Only print the address
+
+Options of install-skill
+  --force          Overwrite a copy you have changed
 
 Other options
   --help, --version
@@ -43,6 +47,7 @@ const OPTIONS = /** @type {const} */ ({
   lang: { type: "string" },
   port: { type: "string" },
   "no-browser": { type: "boolean" },
+  force: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
 });
@@ -52,6 +57,7 @@ const COMMANDS = new Map([
   ["open", ["also", "all", "lang", "port", "no-browser"]],
   ["record", []],
   ["demo", ["lang", "port", "no-browser"]],
+  ["install-skill", ["force"]],
 ]);
 
 /** @typedef {ReturnType<typeof parse>["values"]} Values */
@@ -96,7 +102,8 @@ async function run(argv, webDir, load) {
   if (command === "record") return record(onePlan(command, operands));
   if (command === "open") return open(onePlan(command, operands), defaultRoot(), values, webDir);
   if (operands.length) throw new UsageError(`handcheck ${command} takes no file.`);
-  return demo(values, webDir, load);
+  if (command === "demo") return demo(values, webDir, load);
+  return installSkill(values.force ?? false, load);
 }
 
 /** @param {string[]} args */
@@ -154,6 +161,17 @@ async function demo(values, webDir, load) {
   } finally {
     await app.close();
   }
+}
+
+/** @param {boolean} force @param {Load} load */
+async function installSkill(force, load) {
+  const part = await load("./install-skill.js");
+  /** @type {{ path: string, status: "installed" | "updated" | "unchanged" | "refused" }} */
+  const { path: place, status } = await part.installSkill({ force });
+  if (status === "refused") {
+    throw new Error(`The skill in ${place} has changes that are not ours, so it stays as it is. Use --force to overwrite it.`);
+  }
+  return print(status === "unchanged" ? `The skill in ${place} is up to date.\n` : `The skill is ${status} in ${place}.\n`);
 }
 
 /** @param {string | undefined} value @returns {Language | undefined} */
