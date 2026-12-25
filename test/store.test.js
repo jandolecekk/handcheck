@@ -46,6 +46,7 @@ test("recognises a damaged state and leaves it where it is", () => {
     JSON.stringify({ version: 1, plan: "/other.json", rounds: [] }),
     JSON.stringify({ version: 1, rounds: [{ ...good, steps: [{ ...step, id: "\u001b[2J" }] }] }),
     JSON.stringify({ version: 1, rounds: [{ ...good, steps: [{ ...step, fix: 5 }] }] }),
+    JSON.stringify({ version: 1, rounds: [{ ...good, comment: 5 }] }),
     JSON.stringify({ version: 1, rounds: [{ ...good, answers: { "\u001b[2J": answer("ok") } }] }),
     "",
     "{ half",

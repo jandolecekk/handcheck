@@ -152,6 +152,8 @@ main { grid-area: main; position: relative; min-width: 0; }
 .visits { display: flex; flex-wrap: wrap; gap: .75rem 1.75rem; margin-top: .75rem; }
 .visit { display: grid; max-width: 100%; text-decoration: none; }
 .visit .label { font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .22em; }
+/* A bare O would read as a zero. */
+.visit kbd { display: inline-block; margin-left: .5rem; padding: .0625rem .375rem; border: 1px solid var(--field); border-radius: 3px; color: var(--soft); font-size: .9375rem; }
 .visit.old .label { font-weight: 400; text-decoration-thickness: 1px; }
 .visit .address { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft); font-size: .9375rem; }
 
@@ -210,12 +212,16 @@ textarea:focus-visible { outline-offset: -1px; }
 .verdict[aria-pressed="true"] kbd { color: inherit; }
 .moves { display: flex; justify-content: space-between; margin-top: .25rem; }
 .moves .quiet { color: var(--ink); }
+/* The shortcut works from the note, so it shows only there; the place for it stays. */
+.onward kbd { margin-right: .625rem; color: var(--soft); visibility: hidden; }
+.answer:has(textarea:focus) ~ .bar .onward kbd { visibility: visible; }
 kbd { font: 500 1.0625rem/1 var(--condensed); }
 
 main[data-drop]::after { content: attr(data-drop); position: absolute; inset: 0; display: grid; place-items: center; border: 3px dashed var(--ink); background: var(--sheet); opacity: .94; font: 600 2rem/1 var(--condensed); }
 
 /* The end */
 .finish .group { margin-top: 1.5rem; }
+.finish .hint { margin-top: .125rem; }
 .finish h3 { display: flex; align-items: center; gap: .625rem; }
 .finish .group > :not(h3) { margin-left: 2rem; }
 .mark.open { border: 1.5px dashed var(--soft); border-radius: 50%; }
@@ -293,7 +299,7 @@ dialog::backdrop { background: rgb(8 16 30 / .65); }
   .compare.two .before { padding-right: 0; }
   .compare.two .now { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
   .verdict { flex-direction: column; justify-content: center; gap: .3125rem; padding: .5rem .25rem; font-size: 1.1875rem; }
-  .verdict kbd { display: none; }
+  .verdict kbd, .visit kbd, .onward kbd { display: none; }
 }
 
 /* Next to nothing fits above a bar that stays, so on a very low window it scrolls along. */

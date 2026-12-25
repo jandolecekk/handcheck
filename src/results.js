@@ -39,11 +39,12 @@ export function buildResults(plan, rounds) {
       .filter((one) => one.verdict === verdict)
       .map(({ step, answer }) => ({ step, note: answer?.note ?? "", shots: answer?.shots ?? [] }));
   const ok = list("ok");
+  const last = sentRounds(rounds).at(-1);
   const okNotes = ok.filter(({ note, shots }) => note || shots.length).map(({ step, ...rest }) => ({ id: step.id, ...rest }));
 
   return {
     title: plan.title,
-    round: sentRounds(rounds).at(-1)?.number ?? 0,
+    round: last?.number ?? 0,
     done: counts.ok === plan.steps.length,
     counts,
     broken: list("broken").map(({ step, ...rest }) => ({ id: step.id, title: step.title, expect: step.expect, ...rest })),
@@ -51,6 +52,7 @@ export function buildResults(plan, rounds) {
     unchecked: list("unchecked").map(({ step, ...rest }) => ({ id: step.id, title: step.title, ...rest })),
     ok: ok.map(({ step }) => step.id),
     ...(okNotes.length ? { okNotes } : {}),
+    ...(last?.comment?.trim() ? { comment: last.comment } : {}),
   };
 }
 

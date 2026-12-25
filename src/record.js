@@ -35,6 +35,7 @@ export function buildRecord(plan, rounds) {
   for (const round of sent) {
     lines.push("", `## Round ${round.number}`, "", minute(round.sentAt ?? round.startedAt), "");
     for (const step of round.steps) lines.push(...describe(round, step));
+    if (round.comment?.trim()) lines.push("", `Outside the steps: ${code(round.comment)}`);
   }
   return `${lines.join("\n")}\n`;
 }

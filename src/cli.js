@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { openBrowser } from "./browser.js";
 import { codeOf } from "./files.js";
-import { openCheck, withPlaces } from "./open.js";
+import { checkAddresses } from "./addresses.js";
+import { listenForStop, openCheck, withPlaces } from "./open.js";
 import { findStore, refuseOtherPlan, rootOf } from "./place.js";
 import { PlanError, readPlan } from "./plan.js";
 import { buildRecord } from "./record.js";
@@ -12,13 +13,15 @@ import { buildResults } from "./results.js";
 import { sentRounds } from "./rounds.js";
 import { safeJson, say } from "./terminal.js";
 
-/** @import { Language } from "./types.js" */
+/** @import { Outcome } from "./open.js" */
+/** @import { Language, Results } from "./types.js" */
 
 const WEB_DIR = fileURLToPath(new URL("../web", import.meta.url));
 
 const HELP = `handcheck: click through what your coding agent built and mark each step OK or Broken.
 
 Usage
+  handcheck check <plan.json>    Check the plan and its local addresses, open nothing
   handcheck open <plan.json>     Open the page and wait until the results are sent
   handcheck record <plan.json>   Print the record in Markdown, or the last results with --json
   handcheck demo                 Try it on a small made-up app
@@ -42,7 +45,7 @@ Other options
 
 Exit codes
   0  results were sent, or there is nothing left to check
-  1  something failed, also when the results could not be printed
+  1  something failed, also when the results could not be printed or an address does not answer
   2  wrong usage or an invalid plan
   130  stopped by Ctrl+C; the answers are kept
 `;
@@ -61,6 +64,7 @@ const OPTIONS = /** @type {const} */ ({
 
 /** The options each command takes, next to --help and --version. @type {Map<string, string[]>} */
 const COMMANDS = new Map([
+  ["check", []],
   ["open", ["also", "all", "lang", "port", "no-browser"]],
   ["record", ["json"]],
   ["demo", ["lang", "port", "no-browser"]],
@@ -115,9 +119,11 @@ async function run(argv, parts) {
   if (foreign) throw new UsageError(`handcheck ${command} has no option --${foreign}.`);
 
   if (command === "record") return record(onePlan(command, operands), values.json ?? false);
+  if (command === "check") return check(onePlan(command, operands));
   if (command === "open") {
     const planPath = onePlan(command, operands);
-    return open(planPath, rootOf(planPath), values, parts);
+    const outcome = await open(planPath, rootOf(planPath), values, parts);
+    return outcome ? printResults(outcome) : STOPPED;
   }
   if (operands.length) throw new UsageError(`handcheck ${command} takes no file.`);
   if (command === "demo") return demo(values, parts);
@@ -140,7 +146,20 @@ function onePlan(command, operands) {
   return path.resolve(operands[0]);
 }
 
-/** @param {string} planPath @param {string} root @param {Values} values @param {Parts} parts */
+/** Everything the agent can find out before the person sees the page. @param {string} planPath */
+async function check(planPath) {
+  const { steps } = readPlan(planPath);
+  const { failed, answered, elsewhere } = await checkAddresses(steps);
+  if (failed.length) {
+    throw new Error(["The plan is valid, but these addresses do not work:", ...failed.map((line) => `  ${line}`)].join("\n"));
+  }
+  const lines = [`The plan is valid: ${steps.length} ${steps.length === 1 ? "step" : "steps"}.`];
+  if (answered) lines.push(`Local addresses that answer: ${answered}.`);
+  if (elsewhere.length) lines.push("Not on this computer, so not tried:", ...elsewhere.map((url) => `  ${url}`));
+  return print(`${lines.join("\n")}\n`);
+}
+
+/** @param {string} planPath @param {string} root @param {Values} values @param {Parts} parts @returns {Promise<Outcome | null>} */
 async function open(planPath, root, values, { webDir, browse }) {
   const lang = language(values.lang);
   const port = portNumber(values.port);
@@ -149,7 +168,7 @@ async function open(planPath, root, values, { webDir, browse }) {
   const unknown = also.filter((id) => !plan.steps.some((step) => step.id === id));
   if (unknown.length) throw new UsageError(`--also: the plan has no step called ${unknown.join(", ")}.`);
 
-  const outcome = await openCheck({
+  return openCheck({
     plan,
     planPath,
     root,
@@ -160,18 +179,33 @@ async function open(planPath, root, values, { webDir, browse }) {
     port,
     browse: values["no-browser"] ? null : browse,
   });
-  return outcome ? print(`${safeJson(outcome)}\n`) : STOPPED;
 }
 
-/** @param {Values} values @param {Parts} parts */
+/** @param {Outcome} outcome */
+const printResults = (outcome) => print(`${safeJson(outcome)}\n`);
+
+/**
+ * Plays the agent too: as long as something is broken, a new round comes, the way the page promises.
+ * @param {Values} values @param {Parts} parts
+ */
 async function demo(values, parts) {
   const lang = language(values.lang);
   portNumber(values.port);
   const { startDemo } = await parts.load("./demo/index.js");
-  /** @type {{ planPath: string, root: string, close(): Promise<void> | void }} */
+  /** @type {{ planPath: string, root: string, answer(results: Results): Promise<boolean>, close(): Promise<void> | void }} */
   const app = await startDemo({ lang });
   try {
-    return await open(app.planPath, app.root, values, parts);
+    // Between two rounds nothing else listens for Ctrl+C.
+    const stopped = listenForStop().then(() => null);
+    for (;;) {
+      const outcome = await open(app.planPath, app.root, values, parts);
+      if (!outcome) return STOPPED;
+      say("This is what the agent gets:");
+      await printResults(outcome);
+      const again = await Promise.race([app.answer(outcome), stopped]);
+      if (again === null) return STOPPED;
+      if (!again) return 0;
+    }
   } finally {
     await app.close();
   }
@@ -213,7 +247,7 @@ function record(planPath, json) {
   if (!sentRounds(rounds).length) {
     throw new Error("There is no record yet, because no results were sent. Run handcheck open with this plan first.");
   }
-  return print(json ? `${safeJson(withPlaces(store, buildResults(plan, rounds)))}\n` : buildRecord(plan, rounds));
+  return json ? printResults(withPlaces(store, buildResults(plan, rounds))) : print(buildRecord(plan, rounds));
 }
 
 /**

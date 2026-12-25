@@ -97,7 +97,7 @@ test("a sent round is followed by the next one with only the due steps", () => {
 
 test("there is no round when nothing is due", () => {
   const rounds = [round(1, ["a", "b"], { a: "ok", b: "skipped" })];
-  assert.deepEqual(openRound(plan(["a", "b"]), rounds, place), { rounds, round: null, continued: false, dropped: [], reopened: [] });
+  assert.deepEqual(openRound(plan(["a", "b"]), rounds, place), { rounds, round: null, continued: false, dropped: [], reopened: [], lostComment: null });
 });
 
 test("an unsent round goes on: it moves to the current commit, its answers keep theirs", () => {
@@ -158,4 +158,15 @@ test("an unsent round disappears when its last step left the plan", () => {
   const opened = openRound(plan(["a"]), [first, round(2, ["b"], {}, { sentAt: null })], place);
   assert.equal(opened.round, null);
   assert.deepEqual(opened.rounds, [first]);
+});
+
+test("the unsent note outside the steps goes on with its round, or is handed back", () => {
+  const unsent = round(1, ["a"], {}, { sentAt: null, comment: "Blurry logo" });
+  const now = { now: new Date(), commit: null, dirty: false };
+  const same = openRound(plan(["a"]), [unsent], now);
+  assert.deepEqual([same.round?.comment, same.lostComment], ["Blurry logo", null]);
+
+  const earlier = round(1, ["b"], { b: "ok" });
+  const gone = openRound(plan(["b"]), [earlier, { ...unsent, number: 2 }], now);
+  assert.deepEqual([gone.round, gone.lostComment], [null, "Blurry logo"]);
 });

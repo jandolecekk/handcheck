@@ -74,4 +74,7 @@ export function folded(text, limit, t) {
 export const mark = (verdict) =>
   svg("svg", { class: `mark ${verdict}`, viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: hole(verdict, 12, 12, 20) }));
 
+/** A key pressed together with the main modifier of this computer. @param {string} key */
+export const chord = (key) => `${/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl"} ${key}`;
+
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

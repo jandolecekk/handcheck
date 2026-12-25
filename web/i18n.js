@@ -89,6 +89,8 @@ const en = {
   shotNotRemoved: "The screenshot could not be removed. Try it again.",
 
   // Before sending
+  comment: "Anything else?",
+  commentHint: "Something you noticed that belongs to no step. The agent gets it with the results.",
   finishReady: "Ready to send",
   finishLeft: (/** @type {number} */ n) => `${en1(n, "step is", "steps are")} not checked yet`,
   finishNothing: "Nothing is checked yet",
@@ -136,7 +138,9 @@ const en = {
     broken: "Mark it broken and write what you saw",
     skipped: "Skip it",
     move: "Previous and next step",
+    open: "Open the new version",
     note: "Write a note",
+    onward: "Finish the note and go on",
     leave: "Leave the note, so the keys work again",
     paste: "Add a screenshot",
     help: "Show these keys",
@@ -221,6 +225,8 @@ const cs = {
   refused: "handcheck to nepřijal.",
   shotNotRemoved: "Snímek se nepodařilo odebrat. Zkus to znovu.",
 
+  comment: "Ještě něco?",
+  commentHint: "Cokoli, co nepatří k žádnému kroku. Agent to dostane s výsledky.",
   finishReady: "Můžeš odeslat",
   finishLeft: (n) => `Ještě ${cs1(n, "krok není zkontrolovaný", "kroky nejsou zkontrolované", "kroků není zkontrolovaných")}`,
   finishNothing: "Zatím není nic zkontrolováno",
@@ -265,7 +271,9 @@ const cs = {
     broken: "Označit, že nefunguje, a napsat proč",
     skipped: "Přeskočit",
     move: "Předchozí a další krok",
+    open: "Otevřít novou verzi",
     note: "Napsat poznámku",
+    onward: "Dopsat poznámku a jít dál",
     leave: "Odejít z poznámky, ať zase fungují klávesy",
     paste: "Přidat snímek",
     help: "Ukázat tyhle klávesy",

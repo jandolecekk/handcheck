@@ -86,8 +86,8 @@ test("a bar stays in its cell", () => {
 test("no text of the plan or the person is outside of code", () => {
   const steps = [step("a", { title: "TEXT", where: "TEXT", expect: "TEXT", fix: "TEXT", do: ["TEXT"] })];
   const record = buildRecord(plan(steps, { title: "TEXT", summary: "TEXT" }), [
-    round(1, steps, { a: answer("broken", { note: "TEXT" }) }),
+    round(1, steps, { a: answer("broken", { note: "TEXT" }) }, { comment: "TEXT" }),
   ]);
-  assert.equal(record.match(/TEXT/g)?.length, 8);
+  assert.equal(record.match(/TEXT/g)?.length, 9);
   assert.doesNotMatch(record.replace(/`[^`]*`/g, ""), /TEXT/);
 });

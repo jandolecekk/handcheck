@@ -43,6 +43,7 @@ export const PAGE_FILES = [
   "dom.js",
   "finish.js",
   "i18n.js",
+  "note.js",
   "paper.js",
   "shots.js",
   "step.js",
@@ -133,6 +134,10 @@ export async function startServer({ check, webDir, port = 0 }) {
     if (route === "PUT answers 2") {
       const input = await readJson(request);
       return sendJson(response, 200, { answer: check.setAnswer(name, input) });
+    }
+    if (route === "PUT comment 1") {
+      const input = await readJson(request);
+      return sendJson(response, 200, { comment: check.setComment(input) });
     }
     if (route === "POST answers 3" && shots === "shots") {
       const bytes = await readBody(request, MAX_SHOT, "The screenshot is bigger than 10 MB.");

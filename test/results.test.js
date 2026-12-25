@@ -66,3 +66,10 @@ test("steps that left the plan are not counted", () => {
   assert.deepEqual(results.counts, { ok: 1, broken: 0, skipped: 0, unchecked: 0 });
   assert.equal(results.done, true);
 });
+
+test("the note outside the steps comes only from the last sent round", () => {
+  const first = round(1, ["a"], { a: "broken" }, { comment: "Old" });
+  assert.equal(buildResults(plan(["a"]), [first]).comment, "Old");
+  assert.ok(!("comment" in buildResults(plan(["a"]), [first, round(2, ["a"], { a: "ok" })])));
+  assert.ok(!("comment" in buildResults(plan(["a"]), [round(1, ["a"], { a: "ok" }, { comment: " \n" })])));
+});
