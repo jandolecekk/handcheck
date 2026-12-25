@@ -205,3 +205,29 @@ test("knows whether everything is on the disk", () => {
   check.setAnswer("a", { verdict: "broken", note: "" });
   assert.equal(check.isSaved(), true);
 });
+
+test("keeps the note outside the steps until the results are sent", (t) => {
+  const { check, store, saved } = open(plan(["a"]), [round(1, ["a"], { a: "ok" }, unsent)]);
+  assert.ok(!("comment" in check.session()));
+  assert.equal(check.setComment({ note: "The logo is blurry" }), "The logo is blurry");
+  assert.equal(saved().comment, "The logo is blurry");
+  assert.equal(check.session().comment, "The logo is blurry");
+  for (const input of [null, {}, { note: 1 }, { note: "x".repeat(5001) }]) assert.throws(() => check.setComment(input), refusal(400));
+
+  const save = t.mock.method(store, "save", () => {
+    throw new Error("disk full");
+  });
+  assert.throws(() => check.setComment({ note: "Lost" }), /disk full/);
+  save.mock.restore();
+  assert.equal(check.session().comment, "The logo is blurry");
+
+  const results = check.send();
+  assert.deepEqual([results.done, results.comment], [true, "The logo is blurry"]);
+  assert.throws(() => check.setComment({ note: "Late" }), refusal(409));
+});
+
+test("a note outside the steps is not a verdict", () => {
+  const { check } = open(plan(["a"]), [round(1, ["a"], {}, unsent)]);
+  check.setComment({ note: "Looks nice" });
+  assert.throws(() => check.send(), refusal(400));
+});

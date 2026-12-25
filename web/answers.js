@@ -5,10 +5,12 @@
 /** @typedef {Draft & { shots: string[], at?: string }} Answer */
 /** @typedef {{ id: string, title: string, where?: string, url?: string, beforeUrl?: string, do: string[], before?: string, expect: string, cleanup?: string, fix?: string }} Step */
 /** @typedef {{ round: number, verdict: Verdict | null, note: string, shots: string[] }} Previous */
-/** @typedef {{ title: string, summary?: string, language: string, round: number, commit?: string | null, dirty?: boolean, steps: Step[], answers: Record<string, Answer>, previous: Record<string, Previous>, passed: { id: string, title: string, round: number }[] }} Session */
+/** @typedef {{ title: string, summary?: string, language: string, round: number, commit?: string | null, dirty?: boolean, steps: Step[], answers: Record<string, Answer>, previous: Record<string, Previous>, passed: { id: string, title: string, round: number }[], comment?: string }} Session */
 /** @typedef {{ done: boolean, counts: { ok: number, broken: number, skipped: number, unchecked: number } }} Results */
 
 export const NOTE_LIMIT = 5000;
+/** Stands for the note outside the steps among the drafts. No step can have it, because an id has no star. */
+export const COMMENT = "*";
 
 /**
  * Looks a step up by its id. An id may be any word, `constructor` too, so plain `record[id]` could find something that is not there.

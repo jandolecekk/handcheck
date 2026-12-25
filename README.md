@@ -8,7 +8,7 @@
 
 An agent can run the tests. It cannot tell whether the menu feels right, whether the notification really arrived, or whether the text makes sense to you. Somebody has to click, and then describe in the chat what happened, step by step.
 
-handcheck turns that into a page. You see one step at a time: where to go, what to press, what it did before and what it should do now. One key marks it OK or Broken. You can add a note or paste a screenshot. When you send the results, the agent gets them as JSON, fixes what is broken and asks you to check only what needs another look.
+handcheck turns that into a page. You see one step at a time: where to go, what to press, what it did before and what it should do now. One key marks it OK or Broken. You can add a note or paste a screenshot, and at the end write down anything that belongs to no step. When you send the results, the agent gets them as JSON, fixes what is broken and asks you to check only what needs another look.
 
 **When a list in the chat is enough:** for two or three quick steps, use the list. handcheck pays off when there are more steps, more rounds, screenshots to pass along, or when you want a record of what was checked, each step with its commit.
 
@@ -19,12 +19,12 @@ git clone https://github.com/jandolecekk/handcheck.git
 node handcheck/bin/handcheck.js demo
 ```
 
-This opens a check of Droop, a small made-up app about thirsty plants. Add `--lang cs` for Czech. One of its steps is really broken. See if you can find it.
+This opens a check of Droop, a small made-up app about thirsty plants. Add `--lang cs` for Czech. One of its steps is really broken. See if you can find it: mark it Broken, and a made-up agent fixes it and opens the next round.
 
 <details>
 <summary>Spoiler: what is broken</summary>
 
-The step "Look a week ahead". The cactus needs water every 30 days, so it should stand upright all week, but it falls over with the others. When the app looks ahead, it treats every interval longer than a week as a week. The bug is planted in [`src/demo/app/sill.js`](src/demo/app/sill.js), and a test makes sure nobody fixes it by accident.
+The step "Look a week ahead". The cactus needs water every 30 days, so it should stand upright all week, but it falls over with the others. When the app looks ahead, it treats every interval longer than a week as a week. The bug is planted in [`src/demo/app/sill.js`](src/demo/app/sill.js), and a test makes sure nobody fixes it by accident. For the second round the demo only serves a repaired copy.
 
 </details>
 
@@ -58,6 +58,7 @@ Only your click in the page counts. No command can mark a step, and a skipped st
 | Command | What it does |
 |---|---|
 | `handcheck open <plan.json>` | Opens the page and waits until you send the results |
+| `handcheck check <plan.json>` | Checks the plan and whether its addresses on this computer answer. Opens nothing, changes nothing and never calls other computers |
 | `handcheck record <plan.json>` | Prints the record in Markdown. With `--json`, prints the results of the last round you sent. Changes nothing |
 | `handcheck demo` | Opens the demo |
 | `handcheck install-skill` | Copies the skill for Claude Code. Keeps a copy you have changed, unless you add `--force` |
@@ -75,7 +76,7 @@ Options of `open`:
 
 If the last round was not sent yet, `open` continues it. `--also` and `--all` then clear the answers of the steps they add.
 
-Exit codes: `0` results were sent or nothing is left to check, `1` something failed, `2` wrong usage or an invalid plan, `130` stopped by Ctrl+C, with your answers kept.
+Exit codes: `0` results were sent, nothing is left to check or the plan is fine, `1` something failed or an address does not answer, `2` wrong usage or an invalid plan, `130` stopped by Ctrl+C, with your answers kept.
 
 ## Writing a plan
 

@@ -52,6 +52,7 @@ export function dueSteps(plan, rounds, { also = [], all = false } = {}) {
  * @property {Round | null} round  The open round, or null when there is nothing to check.
  * @property {boolean} continued
  * @property {{ id: string, answer: Answer }[]} dropped  Unsent answers to steps that changed or left the plan.
+ * @property {string | null} lostComment  The unsent comment of a round that has no steps left.
  * @property {string[]} reopened  Steps that lost their unsent verdict, because they were asked for again.
  */
 
@@ -92,7 +93,8 @@ export function openRound(plan, rounds, { now, commit, dirty, also, all }) {
   }
 
   const continued = unsent !== null;
-  if (!steps.length) return { rounds: earlier, round: null, continued, dropped, reopened };
+  const comment = unsent?.comment;
+  if (!steps.length) return { rounds: earlier, round: null, continued, dropped, reopened, lostComment: comment ?? null };
 
   const round = {
     number: unsent?.number ?? (last?.number ?? 0) + 1,
@@ -102,8 +104,9 @@ export function openRound(plan, rounds, { now, commit, dirty, also, all }) {
     dirty,
     steps,
     answers,
+    ...(comment === undefined ? {} : { comment }),
   };
-  return { rounds: [...earlier, round], round, continued, dropped, reopened };
+  return { rounds: [...earlier, round], round, continued, dropped, reopened, lostComment: null };
 }
 
 /** @param {Step} a @param {Step} b */

@@ -60,7 +60,7 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
     refuseOtherPlan(before, planPath, root);
     const version = versionReader(root, planPath);
     const opened = openRound(plan, before.rounds, { ...version(), now: new Date(), also, all });
-    const { rounds, round, dropped, reopened } = opened;
+    const { rounds, round, dropped, reopened, lostComment } = opened;
     /** @type {import("./types.js").State} */
     const state = { version: 1, plan: planKey(planPath, root), rounds };
     store.save(state);
@@ -68,6 +68,7 @@ export async function openCheck({ plan, planPath, root, webDir, language, also, 
       answer.shots.forEach((name) => store.removeShot(name));
       say(droppedText(id, answer));
     }
+    if (lostComment?.trim()) say(`The unsent round is gone. Its note outside the steps was: ${onOneLine(lostComment)}`);
     if (reopened.length) say(`These steps need a new verdict, their notes and screenshots stay: ${reopened.join(", ")}`);
 
     if (!round) {
@@ -126,10 +127,13 @@ async function startOn(port, options) {
   }
 }
 
+/** @param {string} note */
+const onOneLine = (note) => note.trim().replace(/\s*\n\s*/g, " / ");
+
 /** The last chance to read what the person wrote. @param {string} id @param {Answer} answer */
 function droppedText(id, { note, shots }) {
   const lines = [`Step ${id} changed or left the plan, so its unsent answer is gone${shots.length ? ", with its screenshots" : ""}.`];
-  if (note.trim()) lines.push(`  Its note was: ${note.trim().replace(/\s*\n\s*/g, " / ")}`);
+  if (note.trim()) lines.push(`  Its note was: ${onOneLine(note)}`);
   return lines.join("\n");
 }
 
@@ -156,7 +160,7 @@ function finish(store, plan, rounds, results) {
  * The second one works as usual, in case the tidy end hangs.
  * @returns {Promise<void>}
  */
-const listenForStop = () =>
+export const listenForStop = () =>
   new Promise((resolve) => {
     for (const signal of STOP_SIGNALS) process.once(signal, () => resolve());
   });

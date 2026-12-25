@@ -144,5 +144,20 @@ const czech = (address) => ({
   ],
 });
 
+/** The step with the planted bug. */
+export const BROKEN_STEP = "look-a-week-ahead";
+
+/** What the made-up agent says about the steps that came back: the planted bug, and anything else. */
+export const FIXES = {
+  en: {
+    repaired: "Looking ahead treated every interval longer than a week as a week. Now it uses the real one. Reload Droop to get the fix.",
+    nothing: "Nothing. The demo has a single planted bug and it is in another step, so have one more look.",
+  },
+  cs: {
+    repaired: "Pohled dopředu bral každý interval delší než týden jako týden. Teď počítá s tím skutečným. Načti Droop znovu, ať máš opravenou verzi.",
+    nothing: "Nic. V demu je jediná schválně udělaná chyba a ta je v jiném kroku, tak se podívej ještě jednou.",
+  },
+};
+
 /** @param {"en" | "cs"} lang @param {string} address where the app runs, without a slash at the end */
 export const demoPlan = (lang, address) => (lang === "cs" ? czech(address) : english(address));

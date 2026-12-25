@@ -37,6 +37,16 @@ export function createClient(key) {
       });
     },
 
+    /** The note outside the steps. @param {string} note @param {boolean} [leaving] */
+    saveComment: async (note, leaving = false) => {
+      await request("comment", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ note }),
+        keepalive: leaving,
+      });
+    },
+
     /** @param {string} id @param {Blob} image @returns {Promise<{ answer: Answer, name: string }>} */
     addShot: async (id, image) =>
       (await request(`${answer(id)}/shots`, { method: "POST", headers: { "content-type": image.type }, body: image }, 60_000)).json(),

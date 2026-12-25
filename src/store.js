@@ -144,7 +144,8 @@ function isRound(round) {
     typeof round.answers === "object" &&
     round.answers !== null &&
     Object.keys(round.answers).every((id) => round.steps.some((/** @type {any} */ step) => step.id === id)) &&
-    Object.values(round.answers).every(isAnswer)
+    Object.values(round.answers).every(isAnswer) &&
+    (round.comment === undefined || typeof round.comment === "string")
   );
 }
 

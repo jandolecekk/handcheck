@@ -18,6 +18,12 @@ export class Refusal extends Error {
   }
 }
 
+/** @param {unknown} note @returns {asserts note is string} */
+function refuseBadNote(note) {
+  if (typeof note !== "string") throw new Refusal(400, "The note must be text.");
+  if (note.length > MAX_NOTE) throw new Refusal(400, `The note is longer than ${MAX_NOTE} characters.`);
+}
+
 /**
  * The open round while the page is up. Every change is on the disk before it is confirmed.
  * All of it is synchronous on purpose: two requests for one step cannot mix, so neither loses its part.
@@ -48,7 +54,7 @@ export class Check {
 
   /** Everything the page needs to draw itself. @returns {Session} */
   session() {
-    const { number, commit, dirty, steps, answers } = this.#round;
+    const { number, commit, dirty, steps, answers, comment } = this.#round;
     const here = new Set(steps.map((step) => step.id));
     /** @type {Session["previous"]} */
     const previous = Object.create(null);
@@ -74,6 +80,7 @@ export class Check {
       passed: standings(this.#plan, this.#state.rounds).flatMap(({ step, verdict, round }) =>
         verdict === "ok" && round && !here.has(step.id) ? [{ id: step.id, title: step.title, round: round.number }] : [],
       ),
+      ...(comment === undefined ? {} : { comment }),
     };
   }
 
@@ -84,12 +91,29 @@ export class Check {
     if (verdict !== null && verdict !== "ok" && verdict !== "broken" && verdict !== "skipped") {
       throw new Refusal(400, 'The verdict must be "ok", "broken", "skipped" or null.');
     }
-    if (typeof note !== "string") throw new Refusal(400, "The note must be text.");
-    if (note.length > MAX_NOTE) throw new Refusal(400, `The note is longer than ${MAX_NOTE} characters.`);
+    refuseBadNote(note);
     // The person judged the version that was there at that moment. Finishing the note later does not move the verdict.
     const { commit, dirty } =
       verdict === current.verdict ? current : verdict ? this.#version() : { commit: null, dirty: false };
     return this.#save(id, { verdict, note, shots: current.shots, commit, dirty });
+  }
+
+  /** What the person noticed outside the steps. @param {unknown} input @returns {string} */
+  setComment(input) {
+    const round = this.#round;
+    if (round.sentAt !== null) throw new Refusal(409, "The results were already sent.");
+    const { note } = /** @type {Record<string, unknown>} */ (input ?? {});
+    refuseBadNote(note);
+    const before = round.comment;
+    round.comment = note;
+    try {
+      this.#write();
+    } catch (error) {
+      if (before === undefined) delete round.comment;
+      else round.comment = before;
+      throw error;
+    }
+    return note;
   }
 
   /** @param {string} id @param {Uint8Array} bytes @returns {{ answer: Answer, name: string }} */

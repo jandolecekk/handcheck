@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { test } from "node:test";
@@ -62,7 +63,9 @@ test("wrong usage ends with 2 and says what to do", async () => {
   const dir = project();
   const cases = [
     [[], /Say what to do/],
-    [["check"], /There is no command "check"/],
+    [["chekc"], /There is no command "chekc"/],
+    [["check"], /Give one plan file: handcheck check plan\.json/],
+    [["check", "tea.json", "--all"], /handcheck check has no option --all/],
     [["record"], /Give one plan file: handcheck record plan\.json/],
     [["record", "a.json", "b.json"], /Give one plan file/],
     [["record", "tea.json", "--ok"], /Unknown option '--ok'\.\n/],
@@ -159,6 +162,19 @@ function waitForAddress({ child, output, ended }) {
       const url = output.stderr.match(/^Open (http\S+)$/m)?.[1];
       if (url) resolve(url);
     });
+    void ended.then(({ stderr }) => reject(new Error(`handcheck ended early: ${stderr}`)));
+  });
+}
+
+/** The address of the round after the first one. @param {ReturnType<typeof start>} started @returns {Promise<string>} */
+function nextAddress({ child, output, ended }) {
+  return new Promise((resolve, reject) => {
+    const look = () => {
+      const second = [...output.stderr.matchAll(/^Open (http\S+)$/gm)][1];
+      if (second) resolve(second[1]);
+    };
+    child.stderr.on("data", look);
+    look();
     void ended.then(({ stderr }) => reject(new Error(`handcheck ended early: ${stderr}`)));
   });
 }
@@ -308,20 +324,34 @@ test("the demo runs the same way in its own folder and cleans up", async (t) => 
   const root = project(plan(["a"]));
   const parts = fakePart(
     "demo/index.js",
-    `export const startDemo = async ({ lang }) => ({
+    `import { writeFileSync } from "node:fs";
+    export const startDemo = async ({ lang }) => ({
       planPath: ${JSON.stringify(path.join(root, "tea.json"))},
       root: ${JSON.stringify(root)},
+      answer: async ({ done }) => {
+        if (done) return false;
+        writeFileSync(${JSON.stringify(path.join(root, "tea.json"))}, JSON.stringify(${JSON.stringify(plan([step("a", { fix: "Repaired" })]))}));
+        return true;
+      },
       close: async () => console.error("demo closed after " + lang),
     });`,
   );
   const cwd = tempDir();
   const page = await openPage(t, cwd, ["demo", "--no-browser", "--lang", "cs"], { FAKE_PARTS: parts });
   assert.equal((await page.api("GET", "/session")).language, "cs");
-  await page.mark("a", "ok");
+  await page.mark("a", "broken");
   await page.api("POST", "/send");
+
+  const second = await nextAddress(page);
+  const headers = { "x-handcheck-key": new URL(second).hash.slice(1), "content-type": "application/json" };
+  const { origin } = new URL(second);
+  const session = await (await fetch(`${origin}/api/session`, { headers })).json();
+  assert.deepEqual([session.round, session.steps[0].fix], [2, "Repaired"]);
+  await fetch(`${origin}/api/answers/a`, { method: "PUT", headers, body: JSON.stringify({ verdict: "ok", note: "" }) });
+  await fetch(`${origin}/api/send`, { method: "POST", headers });
   const { code, stdout, stderr } = await page.ended;
   assert.equal(code, 0);
-  assert.equal(JSON.parse(stdout).done, true);
+  assert.deepEqual(stdout.trim().split(/\n(?=\{)/).map((one) => JSON.parse(one).done), [false, true]);
   assert.match(stderr, /demo closed after cs/);
   assert.ok(existsSync(path.join(root, ".handcheck", "tea", "record.md")));
   assert.ok(!existsSync(path.join(cwd, ".handcheck")));
@@ -473,4 +503,60 @@ test("opens the browser unless told not to", async (t) => {
 test("--lang beats the language of the plan", async (t) => {
   const page = await open(t, project(plan(["a"], { language: "cs" })), "--lang", "en");
   assert.equal((await page.api("GET", "/session")).language, "en");
+});
+
+test("check looks at the plan and its local addresses and leaves nothing behind", async (t) => {
+  const app = http.createServer((request, response) => response.writeHead(request.url === "/gone" ? 404 : 200).end());
+  await new Promise((resolve) => app.listen(0, "127.0.0.1", () => resolve(undefined)));
+  t.after(() => app.close());
+  const { port } = /** @type {net.AddressInfo} */ (app.address());
+  const good = step("a", { url: `http://127.0.0.1:${port}/#top`, beforeUrl: "https://example.com/old" });
+
+  const dir = project(plan([good]));
+  const fine = await run(dir, "check", "tea.json");
+  assert.deepEqual([fine.code, fine.stderr], [0, ""]);
+  assert.match(fine.stdout, /^The plan is valid: 1 step\.\nLocal addresses that answer: 1\.\nNot on this computer, so not tried:\n {2}https:\/\/example\.com\/old\n$/);
+  assert.deepEqual(readdirSync(dir), ["tea.json"]);
+
+  rewrite(dir, plan([good, step("b", { url: `http://127.0.0.1:${port}/gone` })]));
+  const gone = await run(dir, "check", "tea.json");
+  assert.deepEqual([gone.code, gone.stdout], [1, ""]);
+  assert.match(gone.stderr, /steps\[1\]\.url: http:\/\/127\.0\.0\.1:\d+\/gone answers with 404/);
+
+  rewrite(dir, plan([]));
+  assert.equal((await run(dir, "check", "tea.json")).code, 2);
+});
+
+test("Ctrl+C between two rounds of the demo ends it", signals, async (t) => {
+  const root = project(plan(["a"]));
+  const parts = fakePart(
+    "demo/index.js",
+    `const app = setInterval(() => {}, 1000);
+    export const startDemo = async () => ({
+      planPath: ${JSON.stringify(path.join(root, "tea.json"))},
+      root: ${JSON.stringify(root)},
+      answer: () => (console.error("working"), new Promise(() => {})),
+      close: () => (clearInterval(app), console.error("demo closed")),
+    });`,
+  );
+  const page = await openPage(t, tempDir(), ["demo", "--no-browser"], { FAKE_PARTS: parts });
+  const working = new Promise((resolve) => page.child.stderr.on("data", () => /working/.test(page.output.stderr) && resolve(undefined)));
+  await page.mark("a", "broken");
+  await page.api("POST", "/send");
+  await working;
+  page.child.kill("SIGINT");
+  const { code, stderr } = await page.ended;
+  assert.equal(code, 130);
+  assert.match(stderr, /demo closed/);
+});
+
+test("a note outside the steps comes out with the results", async (t) => {
+  const dir = project();
+  const page = await open(t, dir);
+  await page.mark("a", "ok");
+  assert.deepEqual(await page.api("PUT", "/comment", { note: "The logo is blurry" }), { comment: "The logo is blurry" });
+  await page.api("POST", "/send");
+  const printed = JSON.parse((await page.ended).stdout);
+  assert.equal(printed.comment, "The logo is blurry");
+  assert.match(readFileSync(printed.record, "utf8"), /Outside the steps: `The logo is blurry`/);
 });

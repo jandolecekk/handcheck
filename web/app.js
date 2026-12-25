@@ -1,7 +1,7 @@
 // Puts the page together: opens the session, moves between steps, and sends the results.
-import { lookUp, NOTE_LIMIT, nextUnchecked, Refused, Saver, settle, verdictOf } from "./answers.js";
+import { COMMENT, lookUp, NOTE_LIMIT, nextUnchecked, Refused, Saver, settle, verdictOf } from "./answers.js";
 import { createClient } from "./client.js";
-import { button, calm, folded, h, set, svg } from "./dom.js";
+import { button, calm, chord, folded, h, set, svg } from "./dom.js";
 import { FinishView, sentView } from "./finish.js";
 import { isLanguage, languages, texts } from "./i18n.js";
 import { piece } from "./paper.js";
@@ -82,10 +82,9 @@ function dialog(kind, label, ...content) {
 
 function showHelp() {
   const keys = t.help;
-  const paste = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ V" : "Ctrl V";
   /** @type {[string[], string][]} */
   const rows = [[["1"], keys.ok], [["2"], keys.broken], [["3"], keys.skipped], [["←", "→", "J", "K"], keys.move],
-    [["N"], keys.note], [["Esc"], keys.leave], [[paste], keys.paste], [["?"], keys.help]];
+    [["O"], keys.open], [["N"], keys.note], [[chord("Enter")], keys.onward], [["Esc"], keys.leave], [[chord("V")], keys.paste], [["?"], keys.help]];
   dialog("help", t.keys, h("h2", {}, t.keys), h("dl", {}, ...rows.flatMap(([names, text]) =>
     [h("dt", {}, ...names.map((name) => h("kbd", {}, name))), h("dd", {}, text)])));
 }
@@ -115,6 +114,7 @@ function open(session, api) {
     const answer = lookUp(session.answers, id);
     return [id, { verdict: answer?.verdict ?? null, note: answer?.note ?? "" }];
   }));
+  drafts.set(COMMENT, { verdict: null, note: session.comment ?? "" });
   const draftOf = (/** @type {string} */ id) => /** @type {Draft} */ (drafts.get(id));
   const verdicts = () => steps.map(({ id }) => draftOf(id).verdict);
 
@@ -137,10 +137,12 @@ function open(session, api) {
   const main = h("main");
   const banner = h("p", { class: "banner", role: "status", hidden: true });
 
+  /** @param {string} id @param {Draft} draft @param {boolean} [leaving] */
+  const store = (id, draft, leaving) => (id === COMMENT ? api.saveComment(draft.note, leaving) : api.save(id, draft, leaving));
   const saver = new Saver(async (id, draft) => {
     try {
       if (draft.note.length > NOTE_LIMIT) throw new Refused(413, "too long");
-      await api.save(id, draft);
+      await store(id, draft);
       refusals.delete(id);
     } catch (error) {
       if (error instanceof Refused) {
@@ -150,7 +152,7 @@ function open(session, api) {
       throw error;
     }
   }, (id) => {
-    if (id === steps[current]?.id) drawSaved();
+    if (id === (steps[current]?.id ?? COMMENT)) drawSaved();
     drawBanner();
   });
   const shots = new Shots(api, (id) => {
@@ -160,9 +162,9 @@ function open(session, api) {
   for (const { id } of steps) shots.known(id, lookUp(session.answers, id)?.shots ?? []);
 
   function drawSaved() {
-    const { id } = steps[current];
+    const id = steps[current]?.id ?? COMMENT;
     const over = draftOf(id).note.length - NOTE_LIMIT;
-    view?.drawSaved(touched.has(id) ? saver.state(id) : "none", over > 0 ? t.noteTooLong(over) : refusals.has(id) ? t.refused : "");
+    (view ?? finish)?.drawSaved(touched.has(id) ? saver.state(id) : "none", over > 0 ? t.noteTooLong(over) : refusals.has(id) ? t.refused : "");
   }
 
   let lost = false;
@@ -206,9 +208,14 @@ function open(session, api) {
       shots.load(step.id);
       drawSaved();
     } else {
-      finish = new FinishView(steps.map((step) => ({ step, draft: draftOf(step.id), shots: shots.of(step.id).length })), t, { pick: go, send });
+      finish = new FinishView(steps.map((step) => ({ step, draft: draftOf(step.id), shots: shots.of(step.id).length })), draftOf(COMMENT).note, t, {
+        pick: go,
+        send,
+        write: (note) => change(COMMENT, { note }),
+      });
       finish.draw(sending);
       main.replaceChildren(finish.element);
+      drawSaved();
     }
     ticket.update(verdicts(), current, false);
   }
@@ -240,6 +247,18 @@ function open(session, api) {
     saver.set(id, draft, { now });
   }
 
+  /** Where to go from a step that has its verdict. */
+  function afterVerdict() {
+    const next = nextUnchecked(verdicts(), current);
+    return next < 0 ? steps.length : next;
+  }
+
+  /** The note is finished. Without a verdict it is only a note, and the step stays open. */
+  function onward() {
+    if (view) go(draftOf(steps[current].id).verdict ? afterVerdict() : current + 1);
+    else finish?.focusMain();
+  }
+
   /** @param {Verdict} verdict */
   function decide(verdict) {
     if (over || !view) return;
@@ -259,8 +278,8 @@ function open(session, api) {
       view.focusNote();
       return;
     }
-    const next = nextUnchecked(verdicts(), current);
-    moving = setTimeout(() => go(next < 0 ? steps.length : next), calm() ? BEAT / 2 : BEAT);
+    const next = afterVerdict();
+    moving = setTimeout(() => go(next), calm() ? BEAT / 2 : BEAT);
   }
 
   function takeBack() {
@@ -364,6 +383,12 @@ function open(session, api) {
 
   addEventListener("keydown", (event) => {
     const { target } = event;
+    if (!over && target instanceof HTMLTextAreaElement && event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.isComposing) {
+      event.preventDefault();
+      // Held down it would run through the steps.
+      if (!event.repeat) onward();
+      return;
+    }
     if (over || event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog")) return;
     if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) {
       if (event.key === "Escape") (view ?? finish)?.heading.focus({ preventScroll: true });
@@ -376,6 +401,9 @@ function open(session, api) {
     } else if (key === "j" || key === "arrowright") go(current + 1);
     else if (key === "k" || key === "arrowleft") go(current - 1);
     else if (key === "n" && view) view.focusNote();
+    else if (key === "o" && view) {
+      if (!event.repeat) view.visit();
+    }
     else if (key === "?") showHelp();
     else return;
     event.preventDefault();
@@ -405,7 +433,7 @@ function open(session, api) {
 
   document.addEventListener("visibilitychange", () => { if (document.hidden && !over) void saver.flush(); });
   addEventListener("pagehide", () => {
-    if (!over) for (const [id, draft] of saver.unsaved()) void api.save(id, draft, true).catch(() => {});
+    if (!over) for (const [id, draft] of saver.unsaved()) void store(id, draft, true).catch(() => {});
   });
   addEventListener("beforeunload", (event) => {
     // A text that is only waiting for its turn goes out with pagehide; ask only when it could be lost.

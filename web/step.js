@@ -1,5 +1,6 @@
 // One step on the sheet: where to go, what to do, what to compare, and the answer to it.
-import { button, folded, h, mark, set } from "./dom.js";
+import { button, chord, folded, h, mark, set } from "./dom.js";
+import { NoteField } from "./note.js";
 import { refusal, SHOT_LIMIT, SHOT_TYPES } from "./shots.js";
 
 /** @typedef {import("./answers.js").Verdict} Verdict */
@@ -32,12 +33,12 @@ export function webAddress(address) {
   return url.protocol === "http:" || url.protocol === "https:" ? url : null;
 }
 
-/** @param {string | undefined} address @param {string} label @param {string} kind @param {Texts} t */
-function visit(address, label, kind, t) {
+/** @param {string | undefined} address @param {string} label @param {string} kind @param {Texts} t @param {string} [key] */
+function visit(address, label, kind, t, key) {
   const url = webAddress(address);
   if (!url) return null;
-  return h("a", { class: `visit ${kind}`, href: url.href, target: "_blank", rel: "noopener noreferrer", title: url.href },
-    h("span", { class: "label" }, label), h("span", { class: "unseen" }, `, ${t.newTab}`),
+  return h("a", { class: `visit ${kind}`, href: url.href, target: "_blank", rel: "noopener noreferrer", title: url.href, "aria-keyshortcuts": key?.toLowerCase() },
+    h("span", {}, h("span", { class: "label" }, label), key && h("kbd", { "aria-hidden": "true" }, key)), h("span", { class: "unseen" }, `, ${t.newTab}`),
     h("span", { class: "address" }, `${url.host}${url.pathname === "/" ? "" : url.pathname}${url.search}${url.hash}`));
 }
 
@@ -47,8 +48,7 @@ export class StepView {
   #id;
   #actions;
   #note;
-  #noteLabel = h("span");
-  #saved = h("span", { class: "saved", role: "status" });
+  #visit;
   #strip = h("ul", { class: "strip" });
   #add;
   #hint;
@@ -70,13 +70,9 @@ export class StepView {
     this.#id = step.id;
     this.#actions = actions;
     this.heading = h("h2", { tabindex: -1 }, step.title);
-    this.#note = h("textarea", { rows: 2, id: "note", "aria-keyshortcuts": "n", spellcheck: "true" });
-    this.#note.value = draft.note;
-    this.#note.addEventListener("focus", actions.stay);
-    this.#note.addEventListener("input", () => {
-      this.#grow();
-      actions.write(this.#note.value);
-    });
+    this.#note = new NoteField({ id: "note", label: t.note, text: draft.note, keys: "n" }, t, actions.write);
+    this.#note.input.addEventListener("focus", actions.stay);
+    this.#visit = visit(step.url, t.openNew, "new", t, "O");
 
     const picker = h("input", { type: "file", accept: SHOT_TYPES.join(","), multiple: true, hidden: true });
     picker.addEventListener("change", () => {
@@ -95,7 +91,7 @@ export class StepView {
         h("p", { class: "count" }, h("span", {}, t.stepOf(index + 1, all)), step.where && h("span", { class: "where" }, step.where)),
         this.heading,
         (step.url || step.beforeUrl) && h("p", { class: "visits" },
-          visit(step.url, t.openNew, "new", t), visit(step.beforeUrl, t.openOld, "old", t)),
+          this.#visit, visit(step.beforeUrl, t.openOld, "old", t)),
         this.#history(step, previous),
         h("h3", {}, t.whatToDo),
         h("ol", { class: "actions" }, ...step.do.map((action) => h("li", {}, action))),
@@ -104,8 +100,8 @@ export class StepView {
           h("section", { class: "now" }, h("h3", {}, step.before ? t.now : t.nowAlone), h("p", {}, step.expect))),
         step.cleanup && h("div", { class: "cleanup" }, h("h3", {}, t.cleanup), h("p", {}, step.cleanup))),
       h("div", { class: "answer" },
-        h("div", { class: "note-head" }, h("label", { for: "note" }, this.#noteLabel), this.#saved),
-        this.#note,
+        this.#note.head,
+        this.#note.input,
         h("div", { class: "shots", role: "group", "aria-label": t.shots }, this.#strip, h("p", {}, this.#add, this.#hint), picker)),
       h("div", { class: "bar" },
         h("div", { class: "verdicts", role: "group", "aria-label": t.verdicts }, ...VERDICTS.map(([verdict, label, key]) => {
@@ -117,11 +113,9 @@ export class StepView {
         h("div", { class: "moves" },
           button({ class: "quiet", disabled: index === 0 }, actions.previous, t.previous),
           this.#takeBack,
-          button({ class: "quiet" }, actions.next, t.next))));
+          h("span", { class: "onward" }, h("kbd", { "aria-hidden": "true" }, chord("Enter")), button({ class: "quiet" }, actions.next, t.next)))));
     this.drawAnswer(draft.verdict);
     this.drawShots();
-    // Its height is known only once it is on the page.
-    requestAnimationFrame(() => this.#grow());
   }
 
   /** What happened to this step before. @param {Step} step @param {import("./answers.js").Previous} [previous] */
@@ -144,31 +138,25 @@ export class StepView {
       step.fix && h("section", {}, h("h3", {}, t.fixed), ...folded(step.fix, 160, t)));
   }
 
-  /** The field is as tall as its text, up to a limit in the style sheet. */
-  #grow() {
-    this.#note.style.height = "auto";
-    this.#note.style.height = `${this.#note.scrollHeight + 2}px`;
+  focusNote() {
+    this.#note.focus();
   }
 
-  focusNote() {
-    this.#note.focus({ preventScroll: true });
-    this.#note.setSelectionRange(this.#note.value.length, this.#note.value.length);
-    this.#note.scrollIntoView({ block: "nearest" });
+  /** Opens the new version the way a click on its link does. */
+  visit() {
+    this.#visit?.click();
   }
 
   /** @param {Verdict | null} verdict */
   drawAnswer(verdict) {
     for (const [name, choice] of this.#verdicts) set(choice, { "aria-pressed": `${name === verdict}` });
-    this.#noteLabel.textContent = verdict === "broken" ? this.#t.noteBroken : this.#t.note;
+    this.#note.rename(verdict === "broken" ? this.#t.noteBroken : this.#t.note);
     this.#takeBack.style.visibility = verdict ? "" : "hidden";
   }
 
   /** @param {import("./answers.js").SaveState | "none"} state @param {string} [why] */
   drawSaved(state, why) {
-    const t = this.#t;
-    const text = { none: "", saved: t.saved, saving: t.saving, failed: why ? t.notSavedWhy(why) : t.notSaved }[state];
-    if (this.#saved.textContent !== text) this.#saved.textContent = text;
-    set(this.#saved, { "data-state": state });
+    this.#note.drawSaved(state, why);
   }
 
   drawShots() {

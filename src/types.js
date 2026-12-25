@@ -39,6 +39,7 @@
  * @property {boolean} dirty
  * @property {Step[]} steps
  * @property {Record<string, Answer>} answers  Has no prototype, so a step may be called "constructor".
+ * @property {string} [comment]  What the person noticed outside the steps.
  */
 
 /**
@@ -59,6 +60,7 @@
  * @property {{ id: string, title: string, note: string, shots: string[] }[]} unchecked
  * @property {string[]} ok
  * @property {{ id: string, note: string, shots: string[] }[]} [okNotes]  Only the steps with a note or a screenshot.
+ * @property {string} [comment]  What the person noticed outside the steps, in the last sent round.
  */
 
 /**
@@ -73,6 +75,7 @@
  * @property {Record<string, Answer>} answers
  * @property {Record<string, { round: number, verdict: Verdict | null, note: string, shots: string[] }>} previous
  * @property {{ id: string, title: string, round: number }[]} passed
+ * @property {string} [comment]
  */
 
 export {};

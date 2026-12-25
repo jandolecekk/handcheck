@@ -25,12 +25,17 @@ const HEADERS = {
   "Cache-Control": "no-store",
 };
 
+/** The planted bug and what the made-up agent puts in its place. */
+const BUG = "ahead > 0 ? Math.min(plant.every, WEEK) : plant.every";
+const REPAIR = "plant.every";
+
 /**
  * Serves the made-up app on a free port of this computer.
  * @param {"en" | "cs"} lang
- * @returns {Promise<{ address: string, close: () => Promise<void> }>}
+ * @returns {Promise<{ address: string, repair: () => void, close: () => Promise<void> }>}
  */
 export async function serveApp(lang) {
+  let repaired = false;
   const server = http.createServer(async (request, response) => {
     const route = ROUTES[(request.url ?? "/").split("?")[0]];
     if (!route || (request.method !== "GET" && request.method !== "HEAD")) {
@@ -41,6 +46,7 @@ export async function serveApp(lang) {
     try {
       let body = await readFile(new URL(file, APP), "utf8");
       if (type === "text/html") body = body.replace('<html lang="en">', `<html lang="${lang}">`);
+      if (file === "sill.js" && repaired) body = body.replace(BUG, REPAIR);
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(body);
     } catch {
       response.writeHead(500, HEADERS).end();
@@ -55,6 +61,8 @@ export async function serveApp(lang) {
 
   return {
     address: `http://127.0.0.1:${port}`,
+    /** From now on the app is served without the planted bug. The file keeps it for the next demo. */
+    repair: () => void (repaired = true),
     close: () =>
       new Promise((resolve) => {
         server.close(() => resolve());

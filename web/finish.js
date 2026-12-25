@@ -1,6 +1,7 @@
 // The end of the ticket: what will go to the agent, and what happened after it went.
 import { count } from "./answers.js";
 import { button, h, mark, set } from "./dom.js";
+import { NoteField } from "./note.js";
 
 /** @typedef {import("./answers.js").Verdict} Verdict */
 /** @typedef {import("./answers.js").Step} Step */
@@ -11,16 +12,19 @@ export class FinishView {
   #t;
   #left;
   #send;
+  #main;
+  #comment;
   #status = h("p", { class: "send-status", role: "alert" });
   heading;
   element;
 
   /**
    * @param {{ step: Step, draft: Draft, shots: number }[]} steps
+   * @param {string} comment  What the person noticed outside the steps.
    * @param {Texts} t
-   * @param {{ pick: (index: number) => void, send: () => void }} actions
+   * @param {{ pick: (index: number) => void, send: () => void, write: (text: string) => void }} actions
    */
-  constructor(steps, t, { pick, send }) {
+  constructor(steps, comment, t, { pick, send, write }) {
     this.#t = t;
     const counts = count(steps.map(({ draft }) => draft.verdict));
     const checked = steps.length - counts.unchecked;
@@ -28,6 +32,9 @@ export class FinishView {
     this.heading = h("h2", { tabindex: -1 },
       !checked ? t.finishNothing : counts.unchecked ? t.finishLeft(counts.unchecked) : t.finishReady);
     this.#send = button({ class: "send" }, send, this.#label());
+    this.#main = checked > 0 ? this.#send : button({ class: "send" }, () => pick(0), t.firstUnchecked);
+    this.#comment = new NoteField({ id: "comment", label: t.comment, text: comment }, t, write);
+    set(this.#comment.input, { "aria-describedby": "comment-hint" });
 
     /** @param {Verdict | null} verdict @param {string} title @param {string} [text] @param {boolean} [onlyNotes] */
     const group = (verdict, title, text, onlyNotes = false) => {
@@ -51,19 +58,31 @@ export class FinishView {
         checked > 0 && counts.unchecked > 0 && group(null, t.areUnchecked(counts.unchecked), t.uncheckedText),
         counts.skipped > 0 && group("skipped", t.areSkipped(counts.skipped), t.skippedText),
         counts.ok > 0 && group("ok", t.areOk(counts.ok), undefined, true)),
-      h("div", { class: "bar" }, this.#status,
-        checked > 0
-          ? this.#send
-          : button({ class: "send" }, () => pick(0), t.firstUnchecked)));
+      h("div", { class: "answer" },
+        this.#comment.head,
+        h("p", { class: "hint", id: "comment-hint" }, t.commentHint),
+        this.#comment.input),
+      h("div", { class: "bar" }, this.#status, this.#main));
   }
 
   #label() {
     return this.#left ? this.#t.sendLeft(this.#left) : this.#t.send;
   }
 
+  /** Only gets ready to send: a shortcut must not send anything by itself. */
+  focusMain() {
+    this.#main.focus();
+  }
+
+  /** @param {import("./answers.js").SaveState | "none"} state @param {string} [why] */
+  drawSaved(state, why) {
+    this.#comment.drawSaved(state, why);
+  }
+
   /** @param {boolean} busy @param {string} [problem] */
   draw(busy, problem = "") {
     set(this.#send, { "aria-disabled": busy && "true" });
+    this.#comment.input.readOnly = busy;
     this.#send.textContent = busy ? this.#t.sending : this.#label();
     this.#status.textContent = problem;
   }
